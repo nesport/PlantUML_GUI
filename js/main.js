@@ -355,38 +355,50 @@ function wireCanvas() {
     state.drag = { id: id, offX: w.x - n.x, offY: w.y - n.y, before: snapshot(), moved: false };
   });
 
-  els.layerNodes.addEventListener('dblclick', function (ev) {
-    const g = ev.target.closest ? ev.target.closest('.node') : null;
+  // Inline editing on double-click. The layer handlers call preventDefault() on
+  // pointerdown, which suppresses the browser's compatibility mouse events, so a
+  // native 'dblclick' is never dispatched on a real double click. We therefore
+  // detect the double click from a capture-phase pointerdown listener: a second
+  // press on the same element within a short window opens the inline editor. The
+  // capture phase runs before the layer handlers (which stopPropagation), and we
+  // stop propagation + clear any drag state so the editor opens cleanly without
+  // re-selecting or starting a drag.
+  let lastDbl = null;
+  els.canvas.addEventListener('pointerdown', function (ev) {
+    if (ev.button !== 0) return;
+    const KIND = '.node, [data-kind="edge"], [data-kind="seqmsg"]';
+    let g = ev.target && ev.target.closest ? ev.target.closest(KIND) : null;
     if (!g) return;
+    // Do not treat a double-click on interactive sub-handles as a rename.
+    if (ev.target.closest('.node-port, .edge-delete')) return;
     const id = g.getAttribute('data-id');
+    const kind = g.getAttribute('data-kind');
+    const now = ev.timeStamp || performance.now();
+    const isDbl = lastDbl && lastDbl.id === id && (now - lastDbl.t) < 400;
+    lastDbl = { id: id, t: now };
+    if (!isDbl) return;
+
     const lx = parseFloat(g.getAttribute('data-lx'));
     const ly = parseFloat(g.getAttribute('data-ly'));
-    if (isSeq()) {
-      const p = seqParticipant(id);
-      if (!p) return;
-      openInlineEditor({
-        wx: lx, wy: ly, width: 180, value: p.label,
-        onSubmit: function (v) { renameSeqParticipant(p, v); }
-      });
-      return;
-    }
-    const n = findNode(id);
-    if (!n) return;
-    const m = measureNode(n);
-    openInlineEditor({
-      wx: lx, wy: ly, width: Math.max(140, m.w * state.zoom + 14), value: n.label,
-      onSubmit: function (v) { renameNode(n, v); }
-    });
-  });
+    // A detected double-click must not also start a drag / message drag.
+    state.drag = null;
+    state.msgDrag = null;
+    if (els.layerOverlay) els.layerOverlay.innerHTML = '';
+    ev.preventDefault();
+    ev.stopPropagation();
 
-  els.layerEdges.addEventListener('dblclick', function (ev) {
     if (isSeq()) {
-      const g = ev.target.closest ? ev.target.closest('[data-kind="seqmsg"]') : null;
-      if (!g) return;
-      const e = seqEvent(g.getAttribute('data-id'));
+      if (kind === 'participant') {
+        const p = seqParticipant(id);
+        if (!p) return;
+        openInlineEditor({
+          wx: lx, wy: ly, width: 180, value: p.label,
+          onSubmit: function (v) { renameSeqParticipant(p, v); }
+        });
+        return;
+      }
+      const e = seqEvent(id);
       if (!e) return;
-      const lx = parseFloat(g.getAttribute('data-lx'));
-      const ly = parseFloat(g.getAttribute('data-ly'));
       openInlineEditor({
         wx: lx, wy: ly, width: 200, value: e.label || '',
         onSubmit: function (v) {
@@ -398,12 +410,19 @@ function wireCanvas() {
       });
       return;
     }
-    const g = ev.target.closest ? ev.target.closest('[data-kind="edge"]') : null;
-    if (!g) return;
-    const e = findEdge(g.getAttribute('data-id'));
+
+    if (g.classList.contains('node') && !kind) {
+      const n = findNode(id);
+      if (!n) return;
+      const m = measureNode(n);
+      openInlineEditor({
+        wx: lx, wy: ly, width: Math.max(140, m.w * state.zoom + 14), value: n.label,
+        onSubmit: function (v) { renameNode(n, v); }
+      });
+      return;
+    }
+    const e = findEdge(id);
     if (!e) return;
-    const lx = parseFloat(g.getAttribute('data-lx'));
-    const ly = parseFloat(g.getAttribute('data-ly'));
     openInlineEditor({
       wx: lx, wy: ly, width: 200, value: e.label || '',
       onSubmit: function (v) {
@@ -413,7 +432,7 @@ function wireCanvas() {
         regenCode();
       }
     });
-  });
+  }, true);
 
   els.layerEdges.addEventListener('pointerdown', function (ev) {
     const del = ev.target.closest ? ev.target.closest('.edge-delete') : null;
