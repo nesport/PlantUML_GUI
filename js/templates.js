@@ -49,18 +49,6 @@ Web --> DBS : SQL
 @enduml`
     },
     {
-      id: 'er', label: 'ER', group: 'visual',
-      code: `@startuml
-entity "Customer" as Customer {
-  * id : int
-  --
-  name : string
-}
-entity "Order" as Order
-Customer ||--o{ Order : places
-@enduml`
-    },
-    {
       id: 'sequence', label: 'Sequence', group: 'code',
       code: `@startuml
 actor User

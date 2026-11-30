@@ -6,12 +6,12 @@
     'struct', 'exception', 'entity', 'component', 'actor', 'usecase', 'database',
     'node', 'rectangle', 'package', 'object', 'state', 'cloud', 'folder', 'frame',
     'artifact', 'card', 'file', 'queue', 'stack', 'storage', 'control', 'boundary',
-    'collections', 'person', 'hexagon', 'relationship'
+    'collections', 'person', 'hexagon'
   ];
   const DECL_RE = new RegExp('^(' + DECL_WORDS.join('|') + ')\\s+(.+)$', 'i');
   const POS_RE = /^'\s*@pos\s+(\S+)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)(?:\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?))?/;
   const ARROW_RE = /([<|o*#+x{}]*[-.]{2,}(?:\[[^\]]*\])?[-.]*[<|>|o*#+x{}]*)/g;
-  const BODY_SHAPES = new Set(['class', 'abstract class', 'interface', 'enum', 'annotation', 'struct', 'exception', 'entity', 'object', 'state', 'relationship']);
+  const BODY_SHAPES = new Set(['class', 'abstract class', 'interface', 'enum', 'annotation', 'struct', 'exception', 'entity', 'object', 'state']);
   const DIRECTIVE_RE = /^(note|legend|header|footer|title|caption|skinparam|hide|show|scale|allowmixing|together|left to right direction|top to bottom direction|!|@|end\b)/i;
 
   function isQuoted(s) {
@@ -233,29 +233,6 @@
     return node.id;
   }
 
-  // Разбор ссылки вида `student.group_id` на узел + поле. Если целая ссылка
-  // уже совпадает с существующим узлом (e.g. alias `a.b`), поле не выделяется.
-  // Если после последней `.` стоит существующая entity/relationship, возвращаем
-  // её id и имя атрибута. Иначе — обычное создание узла без поля.
-  function resolveRefField(ref, nodes, lookup, used, defaultShape) {
-    const key = refKey(ref);
-    if (lookup.has(key) || lookup.has(key.toLowerCase())) {
-      return { id: resolveRef(ref, nodes, lookup, used, defaultShape), field: '' };
-    }
-    const raw = String(ref == null ? '' : ref).trim();
-    const dot = raw.lastIndexOf('.');
-    if (dot > 0 && dot < raw.length - 1) {
-      const base = raw.slice(0, dot).trim();
-      const field = raw.slice(dot + 1).trim();
-      const baseKey = refKey(base);
-      const baseNode = lookup.get(baseKey) || lookup.get(baseKey.toLowerCase()) || null;
-      if (baseNode && (baseNode.shape === 'entity' || baseNode.shape === 'relationship')) {
-        return { id: baseNode.id, field: refKey(field) };
-      }
-    }
-    return { id: resolveRef(ref, nodes, lookup, used, defaultShape), field: '' };
-  }
-
   function autoLayout(nodes, edges) {
     if (!nodes.length) return;
     const indeg = new Map();
@@ -421,14 +398,12 @@
 
       const edgeInfo = parseEdge(t);
       if (edgeInfo) {
-        const fromRes = resolveRefField(edgeInfo.fromRef, nodes, lookup, used, defaultShape);
-        const toRes = resolveRefField(edgeInfo.toRef, nodes, lookup, used, defaultShape);
+        const fromId = resolveRef(edgeInfo.fromRef, nodes, lookup, used, defaultShape);
+        const toId = resolveRef(edgeInfo.toRef, nodes, lookup, used, defaultShape);
         edges.push({
           id: 'e' + (edges.length + 1),
-          from: fromRes.id,
-          to: toRes.id,
-          fromField: fromRes.field,
-          toField: toRes.field,
+          from: fromId,
+          to: toId,
           label: edgeInfo.label,
           arrow: edgeInfo.arrow,
           fromMult: edgeInfo.fromMult,
@@ -453,7 +428,7 @@
     edges.forEach(function (e) {
       const a = byId.get(e.from);
       const b = byId.get(e.to);
-      e.er = !!(a && b && (a.shape === 'entity' || b.shape === 'entity' || a.shape === 'relationship' || b.shape === 'relationship'));
+      e.er = !!(a && b && (a.shape === 'entity' || b.shape === 'entity'));
     });
 
     const placed = [];
@@ -1025,7 +1000,7 @@
 
   const LINT_DECL_WORDS = [
     'abstract', 'class', 'interface', 'enum', 'annotation', 'struct', 'exception',
-    'entity', 'relationship', 'component', 'actor', 'usecase', 'database', 'node', 'rectangle',
+    'entity', 'component', 'actor', 'usecase', 'database', 'node', 'rectangle',
     'package', 'object', 'state', 'cloud', 'folder', 'frame', 'artifact', 'card',
     'file', 'queue', 'stack', 'storage', 'control', 'boundary', 'collections',
     'person', 'hexagon'

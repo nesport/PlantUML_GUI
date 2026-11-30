@@ -40,7 +40,6 @@ function wireToolbar() {
   });
   byId('btn-export-puml').addEventListener('click', exportPuml);
   byId('btn-export-svg').addEventListener('click', exportSvg);
-  byId('btn-export-ddl').addEventListener('click', exportDdl);
   byId('btn-add-node').addEventListener('click', addNode);
   byId('btn-connect').addEventListener('click', function () {
     setMode(state.mode === 'connect' ? 'select' : 'connect');
@@ -115,31 +114,9 @@ function nodeIdAt(clientX, clientY) {
   return g ? g.getAttribute('data-id') : null;
 }
 
-// Определяет конкретный атрибут ER-сущности под курсором (для связи «поле→поле»).
-// Возвращает { nodeId, idx, field } или null, если курсор вне поля-строки.
-function fieldRefAt(clientX, clientY) {
-  const id = nodeIdAt(clientX, clientY);
-  if (!id) return null;
-  const n = findNode(id);
-  if (!n || !isErShape(n)) return null;
-  const w = screenToWorld(clientX, clientY);
-  const rows = erRowLayout(n);
-  let best = null;
-  let bestD = Infinity;
-  rows.forEach(function (r) {
-    if (r.sep) return;
-    const d = Math.abs(w.y - (n.y + r.y));
-    if (d < bestD) { bestD = d; best = r; }
-  });
-  if (!best || bestD > 12) return null;
-  return { nodeId: id, idx: best.idx, field: best.name };
-}
-
 function clearLinkTarget() {
   const list = els.layerNodes.querySelectorAll('.node.connect-target');
   for (let i = 0; i < list.length; i += 1) list[i].classList.remove('connect-target');
-  const fl = els.layerNodes.querySelectorAll('.er-field.connect-field-target');
-  for (let i = 0; i < fl.length; i += 1) fl[i].classList.remove('connect-field-target');
 }
 
 function drawLinkPreview() {
@@ -153,22 +130,9 @@ function drawLinkPreview() {
   const target = link.target ? findNode(link.target) : null;
   const rt = target ? rectOf(target) : null;
   const end = rt ? boundaryPoint(rt, rf) : { x: link.curX, y: link.curY };
-  let start;
-  if (link.fromField) {
-    // Превью от точки привязки к конкретному атрибуту источника.
-    const toward = rt ? { cx: rt.cx, cy: rt.cy } : { cx: link.curX, cy: link.curY };
-    const a = erFieldAnchor(from, link.fromField, toward);
-    start = a || boundaryPoint(rf, { cx: end.x, cy: end.y });
-  } else {
-    start = boundaryPoint(rf, { cx: end.x, cy: end.y });
-  }
-  let endP = end;
-  if (rt && link.targetField) {
-    const a = erFieldAnchor(target, link.targetField, rf);
-    endP = a || end;
-  }
+  const start = boundaryPoint(rf, { cx: end.x, cy: end.y });
   const path = svgEl('path', {
-    d: 'M ' + start.x + ' ' + start.y + ' L ' + endP.x + ' ' + endP.y,
+    d: 'M ' + start.x + ' ' + start.y + ' L ' + end.x + ' ' + end.y,
     fill: 'none', stroke: '#4c8dff', 'stroke-width': 2,
     'stroke-dasharray': '7 5', 'marker-end': 'url(#m-arrow)'
   });
@@ -176,12 +140,12 @@ function drawLinkPreview() {
   els.layerOverlay.appendChild(path);
 }
 
-function startLinkDrag(fromId, clientX, clientY, fromField) {
+function startLinkDrag(fromId, clientX, clientY) {
   const n = findNode(fromId);
   if (!n) return;
   clearLinkTarget();
   const w = screenToWorld(clientX, clientY);
-  state.link = { from: fromId, curX: w.x, curY: w.y, target: null, fromField: fromField || '', targetField: '' };
+  state.link = { from: fromId, curX: w.x, curY: w.y, target: null };
   updateModeBadge();
   drawLinkPreview();
 }
@@ -198,8 +162,6 @@ function finishLinkDrag(clientX, clientY) {
   if (!link) return;
   const target = link.target || nodeIdAt(clientX, clientY);
   const from = link.from;
-  const fromField = link.fromField || '';
-  const toField = link.targetField || '';
   cancelLinkDrag();
   if (!target || target === from) return;
   if (!findNode(from) || !findNode(target)) return;
@@ -211,9 +173,7 @@ function finishLinkDrag(clientX, clientY) {
     label: '',
     arrow: defaultArrowFor(from, target),
     fromMult: '',
-    toMult: '',
-    fromField: fromField,
-    toField: toField
+    toMult: ''
   };
   state.diagram.edges.push(edge);
   renderAll();
@@ -375,42 +335,6 @@ function wireCanvas() {
     ev.preventDefault();
     ev.stopPropagation();
     const id = g.getAttribute('data-id');
-    // Ручной resize ER-узла (расширение/удлинение): угловой/граничный хендл.
-    const rz = ev.target.closest ? ev.target.closest('.resize-handle') : null;
-    if (rz) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      const rn = findNode(id);
-      if (!rn) return;
-      const w = screenToWorld(ev.clientX, ev.clientY);
-      select('node', id);
-      state.resize = {
-        id: id,
-        dir: rz.getAttribute('data-dir'),
-        startX: w.x,
-        startY: w.y,
-        baseW: rn.w,
-        baseH: rn.h,
-        before: snapshot(),
-        moved: false
-      };
-      return;
-    }
-    // Поля ER-сущности перехватываются раньше, чем выбор/перетаскивание узла.
-    const delF = ev.target.closest ? ev.target.closest('.field-del') : null;
-    if (delF) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      deleteErField(delF.getAttribute('data-node'), parseInt(delF.getAttribute('data-idx'), 10));
-      return;
-    }
-    const addF = ev.target.closest ? ev.target.closest('.field-add') : null;
-    if (addF) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      addErField(addF.getAttribute('data-node'));
-      return;
-    }
     if (isSeq()) {
       if (state.mode === 'connect') {
         seqClickParticipant(id);
@@ -420,22 +344,7 @@ function wireCanvas() {
       return;
     }
     const port = ev.target.closest ? ev.target.closest('.node-port') : null;
-    if (state.mode === 'connect') {
-      // Клик по атрибуту ER-сущности в режиме «связь» — связь от конкретного поля.
-      const erField = ev.target.closest ? ev.target.closest('.er-field') : null;
-      if (erField && !port) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const cn = findNode(id);
-        const fi = parseInt(erField.getAttribute('data-idx'), 10);
-        const fieldName = (cn && cn.body[fi] != null) ? erColumnName(cn.body[fi]) : '';
-        startLinkDrag(id, ev.clientX, ev.clientY, fieldName);
-        return;
-      }
-      startLinkDrag(id, ev.clientX, ev.clientY);
-      return;
-    }
-    if (port) {
+    if (port || state.mode === 'connect') {
       startLinkDrag(id, ev.clientX, ev.clientY);
       return;
     }
@@ -463,29 +372,6 @@ function wireCanvas() {
     }
     const n = findNode(id);
     if (!n) return;
-    // Двойной клик по атрибуту ER-сущности — редактирование поля на холсте.
-    const fte = ev.target.closest ? ev.target.closest('.er-field') : null;
-    if (fte) {
-      const bi = parseInt(fte.getAttribute('data-idx'), 10);
-      if (n.body && bi >= 0 && bi < n.body.length) {
-        const m = measureNode(n);
-        const rows = erRowLayout(n);
-        const row = rows[bi] || null;
-        openInlineEditor({
-          wx: n.x + m.w / 2,
-          wy: n.y + (row ? row.y : 10) - 5,
-          width: Math.max(160, m.w * state.zoom + 14),
-          value: String(n.body[bi]),
-          onSubmit: function (v) {
-            beginEdit();
-            n.body[bi] = v;
-            renderNodes();
-            regenCode();
-          }
-        });
-        return;
-      }
-    }
     const m = measureNode(n);
     openInlineEditor({
       wx: lx, wy: ly, width: Math.max(140, m.w * state.zoom + 14), value: n.label,
@@ -583,48 +469,15 @@ function wireCanvas() {
       state.link.curY = w.y;
       const overId = nodeIdAt(ev.clientX, ev.clientY);
       const target = overId && overId !== state.link.from ? overId : null;
-      // Для связи «поле→поле» определяем конкретный атрибут-цель под курсором.
-      let targetField = '';
-      if (target) {
-        const fr = fieldRefAt(ev.clientX, ev.clientY);
-        if (fr && fr.nodeId === target) targetField = fr.field;
-      }
-      if (target !== state.link.target || targetField !== state.link.targetField) {
+      if (target !== state.link.target) {
         state.link.target = target;
-        state.link.targetField = targetField;
         clearLinkTarget();
         if (target) {
           const targetEl = nodeElement(target);
           if (targetEl) targetEl.classList.add('connect-target');
-          if (targetField) {
-            const fl = targetEl.querySelectorAll('.er-field');
-            for (let i = 0; i < fl.length; i += 1) {
-              if (erColumnName((findNode(target) || { body: [] }).body[parseInt(fl[i].getAttribute('data-idx'), 10)] || '') === targetField) {
-                fl[i].classList.add('connect-field-target');
-              }
-            }
-          }
         }
       }
       drawLinkPreview();
-      return;
-    }
-    if (state.resize) {
-      const rn = findNode(state.resize.id);
-      if (rn) {
-        const w = screenToWorld(ev.clientX, ev.clientY);
-        const dx = w.x - state.resize.startX;
-        const dy = w.y - state.resize.startY;
-        if (Math.abs(dx) + Math.abs(dy) > 2) state.resize.moved = true;
-        const dir = state.resize.dir;
-        let ow = state.resize.baseW;
-        let oh = state.resize.baseH;
-        if (dir === 'w' || dir === 'se') ow = Math.max(120, state.resize.baseW + dx);
-        if (dir === 'h' || dir === 'se') oh = Math.max(48, state.resize.baseH + dy);
-        rn.ow = Math.ceil(ow);
-        rn.oh = Math.ceil(oh);
-        scheduleVisual(true);
-      }
       return;
     }
     if (state.drag) {
@@ -661,17 +514,6 @@ function wireCanvas() {
       finishLinkDrag(ev.clientX, ev.clientY);
       return;
     }
-    if (state.resize) {
-      if (state.resize.moved) {
-        state.undo.push(state.resize.before);
-        if (state.undo.length > 150) state.undo.shift();
-        state.redo.length = 0;
-        updateHistoryButtons();
-        regenCode();
-      }
-      state.resize = null;
-      renderAll();
-    }
     if (state.drag) {
       if (state.drag.moved) {
         state.undo.push(state.drag.before);
@@ -692,14 +534,12 @@ function wireCanvas() {
     if (state.seqLink) cancelSeqLinkDrag();
     if (state.msgDrag) cancelMsgDrag();
     if (state.link) cancelLinkDrag();
-    if (state.resize) state.resize = null;
   });
 
   window.addEventListener('blur', function () {
     if (state.seqLink) cancelSeqLinkDrag();
     if (state.msgDrag) cancelMsgDrag();
     if (state.link) cancelLinkDrag();
-    if (state.resize) state.resize = null;
   });
 
   window.addEventListener('resize', applyTransform);

@@ -437,21 +437,6 @@ body.resizing * { cursor: col-resize !important; user-select: none; }
 #canvas .edge-delete:hover .del-bg { fill: #f3c0c0; }
 #canvas .edge-delete:hover path { stroke: #a63232; }
 
-/* ER field add/remove mini-buttons (shown when the entity node is selected) */
-#canvas .node .field-del circle,
-#canvas .node .field-add circle { transition: fill 0.12s ease; }
-#canvas .node .field-del:hover circle { fill: #f6d4d4; }
-#canvas .node .field-del:hover path { stroke: #a63232; }
-#canvas .node .field-add:hover circle { fill: #d6f5e3; }
-#canvas .node .field-add:hover path { stroke: #15803d; }
-
-/* ER resize handles (width / height / corner) — shown when node selected */
-#canvas .node .resize-handle rect { transition: fill 0.12s ease, fill-opacity 0.12s ease; }
-#canvas .node .resize-handle:hover rect { fill: #dbeafe; fill-opacity: 0.95; }
-
-/* ER field highlighted as the drop target for a field→field link */
-#canvas .er-field.connect-field-target { fill: #b45309 !important; font-weight: 700; }
-
 .mode-badge {
   position: absolute;
   top: 12px;

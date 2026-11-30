@@ -32,8 +32,7 @@
     'boundary': 'boundary',
     'collections': 'collections',
     'person': 'person',
-    'hexagon': 'hexagon',
-    'relationship': 'entity'
+    'hexagon': 'hexagon'
   };
 
   function quote(value) {
@@ -123,8 +122,6 @@
       out.push('');
       edges.forEach(function (e) {
         const arrow = e.arrow || '-->';
-        // planttext/PlantUML не поддерживают привязку связи к конкретному полю,
-        // поэтому в экспортируемом .puml сводим поле→поле к обычному node-to-node.
         const fromPart = e.fromMult ? e.from + ' "' + e.fromMult + '"' : e.from;
         const toPart = e.toMult ? '"' + e.toMult + '" ' + e.to : e.to;
         let line = fromPart + ' ' + arrow + ' ' + toPart;
