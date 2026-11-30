@@ -429,6 +429,209 @@ function exportPuml() {
   download(fileSlug() + '-' + nowStampFile() + '.puml', els.code.value, 'text/plain;charset=utf-8');
 }
 
+// ---------------------------------------------------------------------------
+// ER: добавление/удаление атрибута прямо на холсте
+// ---------------------------------------------------------------------------
+function isErShape(n) {
+  return !!(n && (n.shape === 'entity' || n.shape === 'relationship'));
+}
+
+function addErField(nodeId) {
+  if (state.codeOnly) return;
+  const n = findNode(nodeId);
+  if (!n || !isErShape(n)) return;
+  beginEdit();
+  if (!Array.isArray(n.body)) n.body = [];
+  // Отделяем ключевые поля от новых обычных `--`-разделителем, если его ещё нет.
+  ensureErSeparator(n);
+  n.body.push('new_field : varchar');
+  renderNodes();
+  regenCode();
+  state.editPushed = false;
+  setStatus('атрибут добавлен', 'ok');
+}
+
+// Гарантирует наличие `--`-разделителя между блоком ключевых полей и обычными
+// атрибутами сущности. Разделитель вставляется в конец блока ключевых полей
+// (поля с `*`/`#`-маркером или тэгами <<PK>>/<<FK>>), если его ещё нет.
+function ensureErSeparator(n) {
+  if (!Array.isArray(n.body)) n.body = [];
+  if (n.body.some(isErSeparator)) return;
+  let lastKey = -1;
+  for (let i = 0; i < n.body.length; i += 1) {
+    const t = String(n.body[i]).trim();
+    if (!t || isErSeparator(t)) continue;
+    const f = parseErFieldLine(t);
+    if (f && (f.pk || f.fk)) lastKey = i;
+  }
+  if (lastKey >= 0) n.body.splice(lastKey + 1, 0, '--');
+}
+
+function deleteErField(nodeId, idx) {
+  if (state.codeOnly) return;
+  const n = findNode(nodeId);
+  if (!n || !isErShape(n)) return;
+  if (!Array.isArray(n.body)) return;
+  const i = Number(idx);
+  if (!(i >= 0 && i < n.body.length)) return;
+  beginEdit();
+  n.body.splice(i, 1);
+  renderNodes();
+  regenCode();
+  state.editPushed = false;
+  setStatus('атрибут удалён', 'ok');
+}
+
+// ---------------------------------------------------------------------------
+// ER → PostgreSQL DDL
+// ---------------------------------------------------------------------------
+// Разбор строки атрибута в ER-нотации: `* id : int <<PK>>`,
+// `group_id : int <<FK>>`, `name : varchar <<NN>>`, `--` (разделитель).
+// Возвращает { col, type, pk, fk, nn, uni } либо null для пустой/разделителя.
+function parseErFieldLine(line) {
+  const t = String(line == null ? '' : line).trim();
+  if (!t || isErSeparator(t)) return null;
+  const pkMark = /^[\*#]\s*/.test(t);
+  let body = t.replace(/^[\*#]\s*/, '').trim();
+  const tags = body.match(/<<[^>]*>>/g) || [];
+  let fk = false, nn = false, uni = false, pkTag = false;
+  tags.forEach(function (tag) {
+    const g = tag.replace(/^<</, '').replace(/>>$/, '').trim().toLowerCase();
+    if (g === 'fk') fk = true;
+    else if (g === 'nn' || g === 'not null' || g === 'notnull') nn = true;
+    else if (g === 'uni' || g === 'unique') uni = true;
+    else if (g === 'pk' || g === 'key' || g === 'id') pkTag = true;
+  });
+  body = body.replace(/<<[^>]*>>/g, '').trim();
+  let name = body;
+  let type = '';
+  const ci = body.indexOf(':');
+  if (ci >= 0) {
+    name = body.slice(0, ci).trim();
+    type = body.slice(ci + 1).trim();
+  }
+  name = name.replace(/^[\*#]\s*/, '').trim();
+  if (name) name = PumlParser.unquote(name);
+  type = type.replace(/^[\*#]\s*/, '').trim();
+  if (!type) type = 'varchar';
+  return { col: name, type: type, pk: pkMark || pkTag, fk: fk, nn: nn, uni: uni };
+}
+
+function erColumnsOf(n) {
+  const out = [];
+  if (!Array.isArray(n.body)) return out;
+  n.body.forEach(function (line) {
+    const f = parseErFieldLine(line);
+    if (f) out.push(f);
+  });
+  return out;
+}
+
+function pkOf(n) {
+  return erColumnsOf(n).filter(function (c) { return c.pk; }).map(function (c) { return c.col; });
+}
+
+function quoteId(id) {
+  return '"' + String(id == null ? '' : id).replace(/"/g, '""') + '"';
+}
+
+function ddlSlug(s) {
+  const t = String(s == null ? '' : s).trim().toLowerCase();
+  return t.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '') || 'c';
+}
+
+function buildErDdl(d) {
+  const L = [];
+  const tables = (d.nodes || []).filter(function (n) { return isErShape(n); });
+  const tableName = {};
+  tables.forEach(function (n) { tableName[n.id] = quoteId(n.id || n.label || 'tbl'); });
+  L.push('-- PlantUML ER → PostgreSQL DDL');
+  L.push('-- Generated: ' + nowStamp());
+  if (d.title) L.push('-- Source: ' + d.title);
+  L.push('');
+
+  tables.forEach(function (n) {
+    const name = tableName[n.id];
+    const cols = erColumnsOf(n);
+    if (!cols.length) {
+      L.push('-- ' + name + ': сущность без атрибутов — таблица пропущена (добавьте поля).');
+      L.push('');
+      return;
+    }
+    const colDefs = [];
+    const constraints = [];
+    const pkCols = cols.filter(function (c) { return c.pk; });
+    const singlePkIdx = pkCols.length === 1 ? cols.findIndex(function (c) { return c.pk; }) : -1;
+    cols.forEach(function (c, i) {
+      let def = quoteId(c.col) + ' ' + c.type;
+      const mods = [];
+      if (c.nn || c.pk) mods.push('NOT NULL');
+      if (c.pk && i === singlePkIdx) mods.push('PRIMARY KEY');
+      if (c.uni) mods.push('UNIQUE');
+      if (mods.length) def += ' ' + mods.join(' ');
+      colDefs.push(def);
+    });
+    if (pkCols.length > 1) {
+      constraints.push('PRIMARY KEY (' + pkCols.map(function (c) { return quoteId(c.col); }).join(', ') + ')');
+    }
+    L.push('CREATE TABLE ' + name + ' (');
+    const bodyLines = colDefs.concat(constraints.map(function (c) { return '    ' + c; }));
+    bodyLines.forEach(function (bl, i) {
+      L.push('    ' + bl + (i < bodyLines.length - 1 ? ',' : ''));
+    });
+    L.push(');');
+    L.push('');
+  });
+
+  // FK-ограничения строим из связей «поле→поле» (fromField/toField).
+  const seen = new Set();
+  (d.edges || []).forEach(function (e) {
+    const a = findNode(e.from);
+    const b = findNode(e.to);
+    if (!a || !b) return;
+    if (!isErShape(a) || !isErShape(b)) return;
+    const aField = String(e.fromField || '').trim();
+    const bField = String(e.toField || '').trim();
+    let child, parent, childCols, parentCols;
+    if (aField) {
+      child = a; childCols = [aField];
+      if (bField) { parent = b; parentCols = [bField]; }
+      else { parent = b; parentCols = pkOf(b); }
+    } else if (bField) {
+      child = b; childCols = [bField];
+      parent = a; parentCols = pkOf(a);
+    } else {
+      return; // node-to-node: колонку FK из кардинальности надёжно не вывести
+    }
+    if (!parentCols.length) return;
+    const key = child.id + '|' + childCols.join(',') + '|' + parent.id + '|' + parentCols.join(',');
+    if (seen.has(key)) return;
+    seen.add(key);
+    const cname = quoteId('fk_' + ddlSlug(child.id) + '_' + ddlSlug(childCols.join('_')) + '_' + ddlSlug(parent.id));
+    L.push('ALTER TABLE ' + tableName[child.id] + ' ADD CONSTRAINT ' + cname +
+      ' FOREIGN KEY (' + childCols.map(quoteId).join(', ') + ')' +
+      ' REFERENCES ' + tableName[parent.id] + '(' + parentCols.map(quoteId).join(', ') + ');');
+  });
+  L.push('');
+  return L.join('\n');
+}
+
+function exportDdl() {
+  const d = state.diagram;
+  if (!d || !Array.isArray(d.nodes)) return;
+  if (state.codeOnly) {
+    setStatus('DDL доступен только из визуальной ER-диаграммы', 'err');
+    return;
+  }
+  if (!d.nodes.some(function (n) { return isErShape(n); })) {
+    setStatus('в диаграмме нет ER-сущностей (entity/relationship)', 'err');
+    return;
+  }
+  const sql = buildErDdl(d);
+  download(fileSlug() + '-' + nowStampFile() + '.sql', sql, 'text/plain;charset=utf-8');
+  setStatus('DDL (PostgreSQL) экспортирован', 'ok');
+}
+
 function buildExportSvg() {
   const savedSel = state.selected;
   const savedConnect = state.connectFrom;

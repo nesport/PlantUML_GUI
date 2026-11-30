@@ -35,6 +35,7 @@ const PALETTE = {
   'struct': { fill: '#dcf5ec', stroke: '#0f9d70', text: '#0e2b20' },
   'exception': { fill: '#fbe0e0', stroke: '#d34848', text: '#4a1414' },
   'entity': { fill: '#ece0fb', stroke: '#9b5de5', text: '#2a1a3a' },
+  'relationship': { fill: '#ede7f7', stroke: '#8257c9', text: '#2a1a3a' },
   'component': { fill: '#d9f4e6', stroke: '#0f9d70', text: '#0c2f22' },
   'actor': { fill: '#e4ddfc', stroke: '#7a5bd8', text: '#241c48' },
   'usecase': { fill: '#faeed0', stroke: '#c7860e', text: '#3a2a08' },
@@ -77,6 +78,7 @@ const state = {
   seqFrom: null,
   seqLink: null,
   msgDrag: null,
+  resize: null,
   editPushed: false,
   previewTimer: null,
   saveTimer: null,
@@ -288,8 +290,10 @@ function textEl(x, y, value, size, fill, anchor, weight) {
   return t;
 }
 
-function styleFor(shape) {
-  return PALETTE[String(shape || '').toLowerCase()] || PALETTE['class'];
+function styleFor(shape, color) {
+  const base = PALETTE[String(shape || '').toLowerCase()] || PALETTE['class'];
+  const fill = (color && String(color).trim()) ? String(color).trim() : '#ffffff';
+  return { fill: fill, stroke: base.stroke, text: base.text };
 }
 
 function findNode(id) {
@@ -339,16 +343,23 @@ function wrapLabel(value, maxChars) {
   return lines.length ? lines : [''];
 }
 
+function isErSeparator(b) {
+  return /^[-.]{2,}$/.test(String(b).trim());
+}
+
 function measureNode(n) {
   const body = Array.isArray(n.body) ? n.body.filter(function (b) { return String(b).trim() !== ''; }) : [];
+  // Count non-separator body lines for sizing.
+  const dataBody = body.filter(function (b) { return !isErSeparator(b); });
+  const isEr = n.shape === 'entity' || n.shape === 'relationship';
   let width = 0;
   wrapLabel(n.label, 24).forEach(function (line) {
     width = Math.max(width, textWidth(line, 13));
   });
-  body.forEach(function (b) {
-    width = Math.max(width, textWidth(String(b).trim(), 10.5));
+  dataBody.forEach(function (b) {
+    width = Math.max(width, textWidth(String(b).trim().replace(/^[\*#]\s*/, ''), 10.5));
   });
-  const w = Math.ceil(Math.max(150, Math.min(380, width + 34)));
+  let w = Math.ceil(Math.max(150, Math.min(380, width + 34)));
   const maxChars = Math.max(8, Math.floor((w - 26) / 7.4));
   const lines = wrapLabel(n.label, maxChars);
   // Actor/person place the label BELOW the genuine figure (figure keeps its
@@ -356,7 +367,15 @@ function measureNode(n) {
   const geom = window.PumlShape && PumlShape.geom[n.shape];
   const below = (n.shape === 'actor' || n.shape === 'person');
   let h;
-  if (below && geom) {
+  if (isEr) {
+    // ER entity table: name compartment on top, then attribute rows; `--`
+    // lines become horizontal separators that add a little height.
+    let th = 20 + lines.length * 18 + 10;
+    if (n.stereotype) th += 16;
+    const sepCount = body.length - dataBody.length;
+    th += dataBody.length * 15 + sepCount * 9;
+    h = Math.ceil(Math.max(64, th));
+  } else if (below && geom) {
     const shapeH = geom.h;      // natural figure height
     let th = 10 + lines.length * 18;
     if (n.stereotype) th += 16;
@@ -368,6 +387,13 @@ function measureNode(n) {
     if (body.length) h += 6 + body.length * 14;
   }
   h = Math.ceil(Math.max(58, h));
+  // Ручной resize (расширение/удлинение) задаётся через override w/h в модели
+  // узла (`n.ow`/`n.oh`). Он лишь увеличивает базовый авторамер, никогда не
+  // уменьшая ниже рассчитанного минимума — это и есть «расширить/удлинить».
+  const ow = Number(n.ow);
+  const oh = Number(n.oh);
+  if (ow >= 1) w = Math.max(w, Math.ceil(ow));
+  if (oh >= 1) h = Math.max(h, Math.ceil(oh));
   n.w = w;
   n.h = h;
   return { w: w, h: h, lines: lines, body: body, below: below };
@@ -376,18 +402,91 @@ function measureNode(n) {
 function renderNodes() {
   els.layerNodes.innerHTML = '';
   const hasShape = function (s) { return !!(window.PumlShape && PumlShape.geom[s]); };
+  // В режиме «связь» скрываем мини-кнопки полей ER, чтобы они не перехватывали
+  // клики при протягивании стрелок от порта/тела узла.
+  const connectMode = state.mode === 'connect';
   state.diagram.nodes.forEach(function (n) {
     const m = measureNode(n);
-    const style = styleFor(n.shape);
+    const style = styleFor(n.shape, n.color);
     const g = svgEl('g', {
       'class': 'node' + (isSelected('node', n.id) ? ' selected' : '') + (state.connectFrom === n.id ? ' connect-source' : '') + (state.link && state.link.target === n.id ? ' connect-target' : ''),
       'data-id': n.id,
+      'data-lx': n.x + m.w / 2,
+      'data-ly': n.y + m.h / 2,
       transform: 'translate(' + n.x + ',' + n.y + ')'
     });
     const sel = isSelected('node', n.id);
     const sw = sel ? 2.5 : 1.5;
 
-    if (m.below && hasShape(n.shape)) {
+    if (n.shape === 'entity' || n.shape === 'relationship') {
+      // ER entity table: name compartment (header) on top, a divider line, then
+      // attribute rows. A `--` body line becomes a horizontal separator between
+      // the key (PK) attributes and the ordinary attributes (crow's foot / IE
+      // entity notation).
+      g.appendChild(svgEl('rect', {
+        x: 0, y: 0, width: m.w, height: m.h, rx: 0, ry: 0,
+        fill: style.fill, stroke: style.stroke, 'stroke-width': sw
+      }));
+      let y = 20 + m.lines.length * 18 + 10;
+      m.lines.forEach(function (line, idx) {
+        g.appendChild(textEl(m.w / 2, 20 + idx * 18, line, 13, style.text, 'middle', 700));
+      });
+      if (n.stereotype) {
+        g.appendChild(textEl(m.w / 2, 20 + m.lines.length * 18 + 9, '«' + n.stereotype + '»', 10, '#5c6f8a', 'middle', 400));
+        y += 16;
+      }
+      // header divider
+      g.appendChild(svgEl('line', { x1: 0, x2: m.w, y1: y, y2: y, stroke: style.stroke, 'stroke-width': 1 }));
+      y += 7;
+      m.body.forEach(function (b, bi) {
+        const t = String(b).trim();
+        if (isErSeparator(b)) {
+          g.appendChild(svgEl('line', { x1: 0, x2: m.w, y1: y, y2: y, stroke: style.stroke, 'stroke-width': 1 }));
+          y += 9;
+          return;
+        }
+        const key = /^[\*#]\s*/.test(t);
+        const text = t.replace(/^[\*#]\s*/, '');
+        const te = textEl(10, y, text, 10.5, key ? style.text : '#5c6f8a', 'start', key ? 700 : 400);
+        te.setAttribute('font-family', 'ui-monospace, SFMono-Regular, Menlo, monospace');
+        te.setAttribute('class', 'er-field');
+        te.setAttribute('data-idx', bi);
+        te.style.cursor = 'text';
+        g.appendChild(te);
+        // «−» у строки поля: доступен при выделении узла, но в режиме «связь»
+        // скрыт, чтобы не перехватывать клики при протягивании стрелок.
+        if (sel && !connectMode) {
+          const dd = svgEl('g', { 'class': 'field-del', 'data-node': n.id, 'data-idx': bi, transform: 'translate(' + (m.w - 12) + ',' + (y - 7) + ')' });
+          dd.style.pointerEvents = 'all';
+          dd.style.cursor = 'pointer';
+          dd.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 7, fill: '#fdeeee', stroke: '#d34848', 'stroke-width': 1 }));
+          dd.appendChild(svgEl('path', { d: 'M -2.8 -2.8 L 2.8 2.8 M 2.8 -2.8 L -2.8 2.8', stroke: '#a63232', 'stroke-width': 1.6, 'stroke-linecap': 'round', fill: 'none' }));
+          g.appendChild(dd);
+        }
+        y += 15;
+      });
+      // «+» для добавления поля: аналогично скрываем в режиме «связь».
+      if (sel && !connectMode) {
+        const fa = svgEl('g', { 'class': 'field-add', 'data-node': n.id, transform: 'translate(' + (m.w / 2) + ',' + (m.h - 4) + ')' });
+        fa.style.pointerEvents = 'all';
+        fa.style.cursor = 'pointer';
+        fa.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 8, fill: '#ecfdf5', stroke: '#16a34a', 'stroke-width': 1.2 }));
+        fa.appendChild(svgEl('path', { d: 'M -4 0 L 4 0 M 0 -4 L 0 4', stroke: '#15803d', 'stroke-width': 1.8, 'stroke-linecap': 'round', fill: 'none' }));
+        g.appendChild(fa);
+        // Ручной resize (расширение/удлинение) ER-узла: правый (ширина),
+        // нижний (высота) и угловой (оба) хендлы. Append последними — на верху.
+        const mkResize = function (dir, tx, ty, cursor) {
+          const rh = svgEl('g', { 'class': 'resize-handle', 'data-dir': dir, 'data-node': n.id, transform: 'translate(' + tx + ',' + ty + ')' });
+          rh.style.pointerEvents = 'all';
+          rh.style.cursor = cursor;
+          rh.appendChild(svgEl('rect', { x: -4, y: -4, width: 8, height: 8, rx: 1, ry: 1, fill: '#ffffff', stroke: '#4c8dff', 'stroke-width': 1.5 }));
+          g.appendChild(rh);
+        };
+        mkResize('w', m.w, m.h / 2, 'col-resize');
+        mkResize('h', m.w / 2, m.h, 'row-resize');
+        mkResize('se', m.w, m.h, 'nwse-resize');
+      }
+    } else if (m.below && hasShape(n.shape)) {
       // Actor / person: draw the genuine figure (natural size) on top, label below.
       const geom = PumlShape.geom[n.shape];
       const availW = m.w - 8;
@@ -502,6 +601,54 @@ function boundaryPoint(from, to) {
   return { x: from.cx + dx * s, y: from.cy + dy * s };
 }
 
+// Позиции строк атрибутов ER-сущности в локальных координатах узла (baseline y).
+// Имя колонки из строки атрибута ER: `* id : int <<PK>>` → `id`,
+// `group_id : int <<FK>>` → `group_id`, `name` → `name`.
+function erColumnName(line) {
+  let t = String(line == null ? '' : line).trim().replace(/^[\*#]\s*/, '');
+  const ci = t.indexOf(':');
+  if (ci >= 0) t = t.slice(0, ci);
+  t = t.replace(/<<[^>]*>>/g, '').trim();
+  if (t && window.PumlParser && PumlParser.unquote) t = PumlParser.unquote(t);
+  return t;
+}
+
+function erRowLayout(n) {
+  const m = measureNode(n);
+  const rows = [];
+  let y = 20 + m.lines.length * 18 + 10;
+  if (n.stereotype) y += 16;
+  y += 7; // после header-divider
+  for (let i = 0; i < m.body.length; i += 1) {
+    const b = m.body[i];
+    if (isErSeparator(b)) {
+      rows.push({ idx: i, sep: true, y: y });
+      y += 9;
+    } else {
+      rows.push({ idx: i, sep: false, y: y, text: String(b).trim().replace(/^[\*#]\s*/, ''), name: erColumnName(b) });
+      y += 15;
+    }
+  }
+  return rows;
+}
+
+// Точка привязки связи к конкретной строке атрибута (поле→поле). Возвращает
+// абсолютные координаты точки на левой/правой границе сущности на высоте поля.
+function erFieldAnchor(n, field, toward) {
+  const rows = erRowLayout(n);
+  let found = null;
+  const fkey = String(field == null ? '' : field).trim();
+  rows.forEach(function (r) {
+    if (found == null && !r.sep && String(r.name).trim().toLowerCase() === fkey.toLowerCase()) found = r.y;
+  });
+  if (found == null) return null;
+  const m = measureNode(n);
+  const cx = n.x + m.w / 2;
+  const dx = toward.cx - cx;
+  const x = dx >= 0 ? n.x + m.w : n.x;
+  return { x: x, y: n.y + found };
+}
+
 function edgeHead(e) {
   const token = String(e.arrow || '-->');
   const dashed = token.indexOf('.') >= 0;
@@ -564,11 +711,15 @@ function renderEdges() {
     } else {
       const ra = rectOf(a);
       const rb = rectOf(b);
-      const p1 = boundaryPoint(ra, rb);
-      const p2 = boundaryPoint(rb, ra);
+      let p1 = null;
+      let p2 = null;
+      if (e.fromField) p1 = erFieldAnchor(a, e.fromField, rb);
+      if (e.toField) p2 = erFieldAnchor(b, e.toField, ra);
+      if (!p1) p1 = boundaryPoint(ra, rb);
+      if (!p2) p2 = boundaryPoint(rb, ra);
       d = 'M ' + p1.x + ' ' + p1.y + ' L ' + p2.x + ' ' + p2.y;
-      labelX = (p1.x + p2.x) / 2;
-      labelY = (p1.y + p2.y) / 2 - 7;
+      labelX = (p2.x + p1.x) / 2;
+      labelY = (p2.y + p1.y) / 2 - 7;
     }
     const path = svgEl('path', {
       'data-id': e.id, 'data-kind': 'edge-visible',
@@ -581,7 +732,7 @@ function renderEdges() {
     els.layerEdges.appendChild(path);
     const hit = svgEl('path', {
       d: d, fill: 'none', stroke: 'rgba(0,0,0,0)', 'stroke-width': 16,
-      'data-id': e.id, 'data-kind': 'edge'
+      'data-id': e.id, 'data-kind': 'edge', 'data-lx': labelX, 'data-ly': labelY
     });
     hit.style.pointerEvents = 'stroke';
     hit.style.cursor = 'pointer';
@@ -769,12 +920,14 @@ function renderSequence() {
   // participant headers
   parts.forEach(function (p) {
     const box = p._box;
-    const style = styleFor(p.shape);
+    const style = styleFor(p.shape, p.color);
     const sel = isSelected('participant', p.id);
     const sw = sel ? 2.5 : 1.5;
     const cls = 'node' + (sel ? ' selected' : '') + (state.seqFrom === p.id ? ' connect-source' : '');
     const g = svgEl('g', {
       'class': cls, 'data-id': p.id, 'data-kind': 'participant',
+      'data-lx': p._left + box.w / 2,
+      'data-ly': headerTop + box.h / 2,
       transform: 'translate(' + p._left + ',' + headerTop + ')'
     });
     renderSeqHeader(g, p, box, style, sw);
@@ -803,7 +956,7 @@ function renderSequence() {
   bars.forEach(function (b) {
     const p = seqParticipant(b.target);
     if (!p) return;
-    const style = styleFor(p.shape);
+    const style = styleFor(p.shape, p.color);
     const topY = b.startY;
     const botY = b.endY;
     const w = 6;
@@ -845,7 +998,7 @@ function renderSequence() {
       // hit target
       const hit = svgEl('path', {
         d: d, fill: 'none', stroke: 'rgba(0,0,0,0)', 'stroke-width': 16,
-        'data-id': ev.id, 'data-kind': 'seqmsg'
+        'data-id': ev.id, 'data-kind': 'seqmsg', 'data-lx': (x1 + x2) / 2, 'data-ly': y - 6
       });
       hit.style.pointerEvents = 'stroke';
       hit.style.cursor = 'pointer';
@@ -921,6 +1074,62 @@ function screenToWorld(clientX, clientY) {
     x: (clientX - rect.left - state.panX) / state.zoom,
     y: (clientY - rect.top - state.panY) / state.zoom
   };
+}
+
+// ---------------------------------------------------------------------------
+// Inline on-canvas editing (rename nodes / edges / participants / messages)
+// ---------------------------------------------------------------------------
+let inlineEditor = null;
+
+function worldToScreen(wx, wy) {
+  const cRect = els.canvas.getBoundingClientRect();
+  const wrap = els.canvas.parentElement || els.canvas;
+  const wRect = wrap.getBoundingClientRect();
+  return {
+    x: (cRect.left - wRect.left) + state.panX + wx * state.zoom,
+    y: (cRect.top - wRect.top) + state.panY + wy * state.zoom
+  };
+}
+
+function closeInlineEditor() {
+  if (inlineEditor) {
+    inlineEditor.remove();
+    inlineEditor = null;
+  }
+}
+
+function openInlineEditor(opts) {
+  closeInlineEditor();
+  const wrap = els.canvas.parentElement || els.canvas;
+  const pos = worldToScreen(opts.wx, opts.wy);
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'inline-editor';
+  input.value = opts.value || '';
+  const width = Math.max(110, opts.width || 160);
+  const height = 27;
+  input.style.left = (pos.x - width / 2) + 'px';
+  input.style.top = (pos.y - height / 2) + 'px';
+  input.style.width = width + 'px';
+  wrap.appendChild(input);
+  inlineEditor = input;
+  input.focus();
+  input.select();
+
+  let finished = false;
+  function finish(commit) {
+    if (finished) return;
+    finished = true;
+    const v = input.value;
+    closeInlineEditor();
+    if (commit && opts.onSubmit) opts.onSubmit(v);
+  }
+  input.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+  });
+  input.addEventListener('blur', function () { finish(true); });
+  input.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
 }
 
 function renderAll() {
@@ -1066,6 +1275,8 @@ function normalizeDiagram() {
     n.y = Number(n.y) || 0;
     n.w = Number(n.w) || 0;
     n.h = Number(n.h) || 0;
+    n.ow = Number(n.ow) || 0;   // ручной resize (расширение/удлинение)
+    n.oh = Number(n.oh) || 0;
     n.stereotype = n.stereotype || '';
     n.color = n.color || '';
   });
@@ -1101,7 +1312,7 @@ function updateInspector() {
       els.inAlias.value = p.id || '';
       setShapeOptions('participant');
       els.inShape.value = p.shape || 'participant';
-      els.inColor.value = normalizeColor(p.color) || '#fdf6d8';
+      els.inColor.value = normalizeColor(p.color) || '#ffffff';
       return;
     }
     if (sel.type === 'seqmsg') {
@@ -1136,7 +1347,7 @@ function updateInspector() {
     els.inAlias.value = n.id || '';
     els.inShape.value = n.shape || 'class';
     els.inStereo.value = n.stereotype || '';
-    els.inColor.value = normalizeColor(n.color) || '#dbe8ff';
+    els.inColor.value = normalizeColor(n.color) || '#ffffff';
     return;
   }
   if (sel.type === 'edge') {

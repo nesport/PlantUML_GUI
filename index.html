@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>PlantUML GUI — визуальный редактор</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/styles.css?v=31">
+<link rel="stylesheet" href="css/styles.css?v=41">
 </head>
 <body>
 <div id="app">
@@ -29,6 +29,7 @@
       <input type="file" id="file-input" accept=".puml,.txt,.iuml,.plantuml,text/plain" hidden>
       <button id="btn-export-puml" title="Скачать .puml">Экспорт .puml</button>
       <button id="btn-export-svg" title="Скачать .svg">Экспорт .svg</button>
+      <button id="btn-export-ddl" title="Скачать DDL (PostgreSQL)">Экспорт DDL (PSQL)</button>
     </div>
 
     <div class="group">
@@ -57,7 +58,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main">
     <aside class="panel left">
       <section class="section">
         <h2>Свойства</h2>
@@ -160,6 +161,10 @@
       </section>
     </aside>
 
+    <div class="resizer" data-side="left">
+      <button class="resize-btn" type="button" title="Скрыть панель">«</button>
+    </div>
+
     <section class="canvas-wrap">
       <div id="mode-badge" class="mode-badge hidden">Режим связи: выберите источник</div>
       <svg id="canvas" xmlns="http://www.w3.org/2000/svg">
@@ -213,6 +218,10 @@
       </div>
     </section>
 
+    <div class="resizer" data-side="right">
+      <button class="resize-btn" type="button" title="Скрыть панель">»</button>
+    </div>
+
     <aside class="panel right">
       <div class="tabs">
         <button class="tab active" data-tab="code">PlantUML-код</button>
@@ -243,12 +252,12 @@
   </main>
 </div>
 
-<script src="js/parser.js?v=31"></script>
-<script src="js/generator.js?v=31"></script>
-<script src="js/templates.js?v=31"></script>
-<script src="js/shapes.js?v=31"></script>
-<script src="js/core.js?v=31"></script>
-<script src="js/actions.js?v=31"></script>
-<script src="js/main.js?v=31"></script>
+<script src="js/parser.js?v=41"></script>
+<script src="js/generator.js?v=41"></script>
+<script src="js/templates.js?v=41"></script>
+<script src="js/shapes.js?v=41"></script>
+<script src="js/core.js?v=41"></script>
+<script src="js/actions.js?v=41"></script>
+<script src="js/main.js?v=41"></script>
 </body>
 </html>

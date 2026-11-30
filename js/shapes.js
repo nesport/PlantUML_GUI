@@ -148,6 +148,38 @@
     norm(rootEl);
   }
 
+  // Recolor a cloned shape body with the editor palette: the downloaded PlantUML
+  // SVGs bake in their own fill (#F1F1F1) and stroke (#181818). To honour the
+  // palette (and a user-specified node colour) we override those on every
+  // element that actually carries a fill / stroke.
+  function recolorShape(rootEl, style) {
+    if (!rootEl || !style) return rootEl;
+    function apply(el) {
+      if (el.nodeType !== 1) return;
+      let f = el.getAttribute('fill');
+      let st = el.getAttribute('stroke');
+      const styleAttr = el.getAttribute('style') || '';
+      if (styleAttr) {
+        const ms = /stroke:([^;]+)/.exec(styleAttr);
+        const mf = /fill:([^;]+)/.exec(styleAttr);
+        if (ms) st = ms[1];
+        if (mf) f = mf[1];
+      }
+      if (f != null && f !== 'none') el.setAttribute('fill', style.fill);
+      if (st != null && st !== 'none') {
+        if (styleAttr) {
+          el.setAttribute('style', styleAttr.replace(/stroke:[^;]+/, 'stroke:' + style.stroke));
+        } else {
+          el.setAttribute('stroke', style.stroke);
+        }
+      }
+      const kids = el.children;
+      for (let i = 0; i < kids.length; i++) apply(kids[i]);
+    }
+    apply(rootEl);
+    return rootEl;
+  }
+
   // Draw a genuine PlantUML shape inside an existing SVG element `g`, scaled to fill
   // a box w x h (origin 0,0). `style` carries {fill, stroke, text}; the real shape
   // uses the fixed PlantUML palette so the fill/stroke of `style` are ignored for the
@@ -165,6 +197,8 @@
         transform: 'translate(' + (-vb.x * sx) + ',' + (-vb.y * sy) + ') scale(' + sx + ',' + sy + ')'
       });
       const clone = cached.root.cloneNode(true);
+      // Apply the editor palette / user colour to the cloned figure body.
+      recolorShape(clone, style);
       // Scale line widths with the figure so the stroke stays visually balanced.
       const scale = Math.min(sx, sy);
       const strokeW2 = strokeW / Math.max(scale, 0.0001);

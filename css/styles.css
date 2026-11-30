@@ -11,6 +11,9 @@
   --accent-2: #0f9d70;
   --danger: #d34848;
   --warn: #c7860e;
+  --w-left: 252px;
+  --w-right: 408px;
+  --gutter: 16px;
 }
 
 * { box-sizing: border-box; }
@@ -190,7 +193,7 @@ input[type="color"] { padding: 2px; height: 30px; width: 46px; cursor: pointer; 
 
 main {
   display: grid;
-  grid-template-columns: 252px minmax(0, 1fr) 408px;
+  grid-template-columns: var(--w-left) var(--gutter) minmax(0, 1fr) var(--gutter) var(--w-right);
   min-height: 0;
   flex: 1;
 }
@@ -203,8 +206,59 @@ main {
   overflow: hidden;
 }
 
-.panel.left { border-right: 1px solid var(--border); }
-.panel.right { border-left: 1px solid var(--border); }
+main.left-collapsed { --w-left: 0px; }
+main.right-collapsed { --w-right: 0px; }
+
+.resizer {
+  position: relative;
+  width: var(--gutter);
+  min-width: 0;
+  cursor: col-resize;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 10px;
+  user-select: none;
+}
+
+.resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--border);
+  transition: width 0.12s ease, background 0.12s ease;
+}
+
+.resizer:hover::before { width: 2px; background: var(--accent); }
+
+.resize-btn {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  width: 14px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 28px;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.resize-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+body.resizing { cursor: col-resize; }
+body.resizing * { cursor: col-resize !important; user-select: none; }
 
 .section {
   padding: 12px;
@@ -320,6 +374,22 @@ main {
 
 #canvas.connect-mode { cursor: crosshair; }
 
+.inline-editor {
+  position: absolute;
+  z-index: 50;
+  padding: 2px 7px;
+  border: 2px solid #2f6fd6;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #1f2937;
+  font-family: ui-sans-serif, system-ui, Segoe UI, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+  box-shadow: 0 4px 14px rgba(15, 40, 80, 0.25);
+}
+
 #canvas .node { cursor: grab; }
 #canvas .node:active { cursor: grabbing; }
 #canvas .node.connect-source rect,
@@ -366,6 +436,21 @@ main {
 #canvas .edge-delete .del-bg { transition: fill 0.1s ease; }
 #canvas .edge-delete:hover .del-bg { fill: #f3c0c0; }
 #canvas .edge-delete:hover path { stroke: #a63232; }
+
+/* ER field add/remove mini-buttons (shown when the entity node is selected) */
+#canvas .node .field-del circle,
+#canvas .node .field-add circle { transition: fill 0.12s ease; }
+#canvas .node .field-del:hover circle { fill: #f6d4d4; }
+#canvas .node .field-del:hover path { stroke: #a63232; }
+#canvas .node .field-add:hover circle { fill: #d6f5e3; }
+#canvas .node .field-add:hover path { stroke: #15803d; }
+
+/* ER resize handles (width / height / corner) — shown when node selected */
+#canvas .node .resize-handle rect { transition: fill 0.12s ease, fill-opacity 0.12s ease; }
+#canvas .node .resize-handle:hover rect { fill: #dbeafe; fill-opacity: 0.95; }
+
+/* ER field highlighted as the drop target for a field→field link */
+#canvas .er-field.connect-field-target { fill: #b45309 !important; font-weight: 700; }
 
 .mode-badge {
   position: absolute;
