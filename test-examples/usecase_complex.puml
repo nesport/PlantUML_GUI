@@ -1,0 +1,31 @@
+@startuml
+title Покупка в интернет-магазине (Use Case)
+left to right direction
+' акторы
+actor "Покупатель" as customer
+actor "Курьер" as courier
+actor "Платёжная система" as pay
+' система
+rectangle "Магазин" {
+  usecase "Просмотреть каталог" as UC1
+  usecase "Положить в корзину" as UC2
+  usecase "Оформить заказ" as UC3
+  usecase "Оплатить" as UC4
+  usecase "Отменить заказ" as UC5
+  usecase "Отследить доставку" as UC6
+  usecase "Получить статус" as UC7
+}
+' связи
+customer --> UC1
+customer --> UC2
+customer --> UC3
+customer --> UC5
+UC3 .> UC4 : <<include>>
+UC5 .> UC4 : <<extend>>
+UC3 ..> UC6 : <<extend>>
+UC4 --> pay : внешняя оплата
+customer --> UC7
+UC7 <-- courier
+courier --> UC6
+' границы
+@enduml

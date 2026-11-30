@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>PlantUML GUI — визуальный редактор</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/styles.css?v=31">
+</head>
+<body>
+<div id="app">
+  <header class="toolbar">
+    <div class="brand">
+      <span class="logo">PU</span>
+      <span>PlantUML GUI</span>
+    </div>
+    <span id="type-badge" class="type-badge" title="Определённый тип диаграммы">UML · визуально</span>
+    <select id="template-select" class="template-select" title="Загрузить шаблон типа диаграммы">
+      <option value="">Шаблон типа…</option>
+    </select>
+
+    <div class="group">
+      <button id="btn-new" title="Новая диаграмма">Новая</button>
+      <button id="btn-example" title="Загрузить пример">Пример</button>
+      <button id="btn-import" title="Импорт .puml">Импорт</button>
+      <input type="file" id="file-input" accept=".puml,.txt,.iuml,.plantuml,text/plain" hidden>
+      <button id="btn-export-puml" title="Скачать .puml">Экспорт .puml</button>
+      <button id="btn-export-svg" title="Скачать .svg">Экспорт .svg</button>
+    </div>
+
+    <div class="group">
+      <button id="btn-add-node" title="Добавить узел">+ Узел</button>
+      <button id="btn-connect" title="Режим создания связей">Связь</button>
+      <button id="btn-delete" title="Удалить выбранное">Удалить</button>
+      <button id="btn-tidy" title="Разложить узлы">Разложить</button>
+    </div>
+
+    <div class="group">
+      <button id="btn-undo" title="Отменить (Ctrl+Z)">↶</button>
+      <button id="btn-redo" title="Повторить (Ctrl+Shift+Z)">↷</button>
+      <span class="sep"></span>
+      <button id="btn-zoom-out" title="Уменьшить">−</button>
+      <span id="zoom-label">100%</span>
+      <button id="btn-zoom-in" title="Увеличить">+</button>
+      <button id="btn-fit" title="Вписать в экран">Вписать</button>
+    </div>
+
+    <div class="group right">
+      <label class="chk" title="Добавлять скрытые связи, подсказывающие PlantUML расстановку">
+        <input type="checkbox" id="chk-hints" checked>
+        <span>layout-хинты</span>
+      </label>
+      <button id="btn-apply" class="primary" title="Разобрать код и перерисовать (Ctrl+Enter)">Применить код</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="panel left">
+      <section class="section">
+        <h2>Свойства</h2>
+
+        <div id="inspector-empty" class="muted">Ничего не выбрано. Выберите узел или связь.</div>
+
+        <div id="inspector-codeonly" class="codeonly-note hidden">
+          Этот тип диаграммы редактируется в панели PlantUML-кода. Превью, импорт и экспорт работают для любого типа.
+        </div>
+
+        <div id="inspector-diagram" class="form hidden">
+          <label>Заголовок<input id="in-title" type="text" placeholder="Название диаграммы"></label>
+          <label>Направление
+            <select id="in-direction">
+              <option value="">Авто</option>
+              <option value="top to bottom direction">Сверху вниз</option>
+              <option value="left to right direction">Слева направо</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="inspector-node" class="form hidden">
+          <label>Название<input id="in-label" type="text"></label>
+          <label>Alias<input id="in-alias" type="text" spellcheck="false"></label>
+          <label>Тип
+            <select id="in-shape">
+              <option value="class">class</option>
+              <option value="abstract class">abstract class</option>
+              <option value="interface">interface</option>
+              <option value="enum">enum</option>
+              <option value="entity">entity</option>
+              <option value="component">component</option>
+              <option value="actor">actor</option>
+              <option value="usecase">usecase</option>
+              <option value="database">database</option>
+              <option value="node">node</option>
+              <option value="rectangle">rectangle</option>
+              <option value="package">package</option>
+              <option value="object">object</option>
+              <option value="state">state</option>
+              <option value="cloud">cloud</option>
+              <option value="queue">queue</option>
+              <option value="storage">storage</option>
+              <option value="file">file</option>
+              <option value="artifact">artifact</option>
+              <option value="card">card</option>
+              <option value="control">control</option>
+              <option value="boundary">boundary</option>
+              <option value="collections">collections</option>
+              <option value="person">person</option>
+              <option value="hexagon">hexagon</option>
+              <option value="folder">folder</option>
+              <option value="frame">frame</option>
+              <option value="stack">stack</option>
+            </select>
+          </label>
+          <label>Стереотип<input id="in-stereo" type="text" placeholder="например service"></label>
+          <label class="row">
+            <span>Цвет</span>
+            <input id="in-color" type="color" value="#1f3a5f">
+            <button id="btn-color-clear" type="button" class="mini" title="Сбросить цвет">сброс</button>
+          </label>
+          <button id="btn-del-node" type="button" class="danger">Удалить узел</button>
+        </div>
+
+        <div id="inspector-edge" class="form hidden">
+          <div class="edge-ends">
+            <span id="edge-from" class="pill"></span>
+            <span class="arrow-pill">→</span>
+            <span id="edge-to" class="pill"></span>
+          </div>
+          <label>Подпись<input id="in-edge-label" type="text" placeholder="например: API"></label>
+          <label>Стрелка
+            <select id="in-edge-arrow">
+              <option value="-->">--&gt; направленная</option>
+              <option value="--">-- линия</option>
+              <option value="<--">&lt;-- обратная</option>
+              <option value="..&gt;">..&gt; пунктир</option>
+              <option value="..">.. пунктирная линия</option>
+              <option value="--|&gt;">--|&gt; наследование</option>
+              <option value="..|&gt;">..|&gt; реализация</option>
+              <option value="*--">*-- композиция</option>
+              <option value="o--">o-- агрегация</option>
+              <option value="&lt;--&gt;">&lt;--&gt; двунаправленная</option>
+              <optgroup label="ER (crow's foot)">
+                <option value="||--o{">||--o{ один-ко-многим</option>
+                <option value="||--||">||--|| один-к-одному</option>
+                <option value="}o--o{">}o--o{ многие-ко-многим</option>
+                <option value="|o--o|">|o--o| ноль-или-один</option>
+              </optgroup>
+            </select>
+          </label>
+          <button id="btn-del-edge" type="button" class="danger">Удалить связь</button>
+        </div>
+      </section>
+
+      <section class="section grow">
+        <h2>Элементы <span id="node-count" class="count"></span></h2>
+        <ul id="node-list" class="node-list"></ul>
+      </section>
+    </aside>
+
+    <section class="canvas-wrap">
+      <div id="mode-badge" class="mode-badge hidden">Режим связи: выберите источник</div>
+      <svg id="canvas" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="1" fill="#d7dee9"></circle>
+          </pattern>
+          <marker id="m-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#64748b"></path>
+          </marker>
+          <marker id="m-triangle" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+            <path d="M1,1 L11,6 L1,11 z" fill="#64748b" stroke="#64748b" stroke-width="1.2"></path>
+          </marker>
+          <marker id="m-diamond" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+            <path d="M1,6 L6,1 L11,6 L6,11 z" fill="#64748b"></path>
+          </marker>
+          <marker id="m-circle" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <circle cx="6" cy="6" r="4.5" fill="#64748b" stroke="#64748b" stroke-width="1.2"></circle>
+          </marker>
+          <marker id="m-cross" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M2,2 L10,10 M10,2 L2,10" stroke="#64748b" stroke-width="2"></path>
+          </marker>
+          <marker id="m-er-one" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M4,2 L4,10 M8,2 L8,10" stroke="#64748b" stroke-width="1.6"></path>
+          </marker>
+          <marker id="m-er-zero" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <circle cx="6" cy="6" r="3.2" fill="#64748b" stroke="#64748b" stroke-width="1.4"></circle>
+          </marker>
+          <marker id="m-er-many" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+            <path d="M2,6 L11,1 M2,6 L11,6 M2,6 L11,11" stroke="#64748b" stroke-width="1.4" fill="none"></path>
+          </marker>
+        </defs>
+        <rect id="bg" x="0" y="0" width="100%" height="100%" fill="url(#grid)"></rect>
+        <g id="viewport">
+          <g id="layer-edges"></g>
+          <g id="layer-nodes"></g>
+          <g id="layer-overlay"></g>
+        </g>
+      </svg>
+      <div id="canvas-empty" class="canvas-empty hidden">
+        <div class="canvas-empty-card">
+          <div id="canvas-empty-title" class="canvas-empty-title">Только код</div>
+          <div id="canvas-empty-text" class="canvas-empty-text"></div>
+        </div>
+      </div>
+      <div class="canvas-help">
+        <span>тяни узлы</span>
+        <span>колесо — зум</span>
+        <span>двойной клик — переименовать</span>
+        <span>Del — удалить</span>
+      </div>
+    </section>
+
+    <aside class="panel right">
+      <div class="tabs">
+        <button class="tab active" data-tab="code">PlantUML-код</button>
+        <button class="tab" data-tab="preview">Превью PlantUML</button>
+        <span id="sync-dot" class="sync-dot" title="Код синхронизирован"></span>
+      </div>
+
+      <div id="tab-code" class="tabpane active">
+        <textarea id="code" spellcheck="false" autocomplete="off"></textarea>
+        <div class="code-foot">
+          <span id="code-status" class="muted">синхронизировано</span>
+          <button id="btn-copy" type="button" class="mini">Копировать</button>
+        </div>
+      </div>
+
+      <div id="tab-preview" class="tabpane">
+        <div class="preview-head">
+          <input id="server-url" type="text" spellcheck="false" placeholder="https://www.plantuml.com/plantuml">
+          <button id="btn-refresh-preview" type="button" class="mini">Обновить</button>
+        </div>
+        <div id="preview-box">
+          <img id="preview-img" alt="PlantUML preview">
+        </div>
+        <div id="preview-error" class="preview-error hidden"></div>
+        <div class="preview-note muted">Превью рендерит внешний PlantUML-сервер. Если он недоступен, визуальный редактор продолжает работать локально.</div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script src="js/parser.js?v=31"></script>
+<script src="js/generator.js?v=31"></script>
+<script src="js/templates.js?v=31"></script>
+<script src="js/shapes.js?v=31"></script>
+<script src="js/core.js?v=31"></script>
+<script src="js/actions.js?v=31"></script>
+<script src="js/main.js?v=31"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+@startuml
+title Доменная модель заказа (Class Diagram)
+' абстракции
+abstract class "BaseEntity" as base {
+  # Long id
+  # LocalDateTime createdAt
+  +void save()
+  +void delete()
+}
+interface "PaymentGateway" as pgw {
+  +PaymentResult charge(Order o)
+}
+enum "OrderStatus" as st {
+  CREATED
+  PAID
+  SHIPPED
+  CANCELLED
+}
+' домен
+class "Customer" as cust {
+  +String name
+  +String email
+  +List<Order> orders
+  +void notify(Event e)
+}
+class "Order" as order {
+  +BigDecimal total
+  +OrderStatus status
+  +List<OrderItem> items
+  +void applyDiscount(Coupon c)
+  +PaymentResult pay(PaymentGateway g)
+}
+class "OrderItem" as item {
+  +String sku
+  +int qty
+  +Money price
+}
+class "Coupon" as coupon {
+  +String code
+  +int percent
+}
+' наследование и композиция
+base <|-- cust
+base <|-- order
+base <|-- item
+base <|-- coupon
+cust "1" --> "0..*" order : делает
+order "1" *-- "1..*" item : состоит из
+order "0..1" --> "0..1" coupon : использует
+order --> st : статус
+' интерфейс
+pgw ..> order : выставляет
+@enduml

@@ -1,0 +1,29 @@
+@startuml
+!include <C4/C4_Container>
+title Система онлайн-заказов (C4)
+Person(customer, "Клиент", "покупатель в приложении")
+Person_Ext(payment, "Платёжный сервис", "внешняя система")
+System(store, "Магазин", "единая платформа")
+System_Ext(sms, "СМС-шлюз", "доставка уведомлений")
+System_Boundary(frontend, "Фронтенд") {
+  Container(web, "Web-клиент", "React", "SPA фронтенд")
+  Container(mobile, "Мобильный клиент", "Flutter", "приложение")
+}
+Container(api, "API-сервис", "Java", "бизнес-логика")
+Container(cart, "Корзина", "Kotlin", "временное состояние")
+Container(notify, "Уведомления", "Node", "push/sms/email")
+ContainerDb(db, "PostgreSQL", "основное хранилище")
+ContainerDb(redis, "Redis", "кэш корзины")
+
+Rel(customer, web, "HTTPS", "просматривает")
+Rel(customer, mobile, "HTTPS", "просматривает")
+Rel(web, api, "REST", "запросы")
+Rel(mobile, api, "REST", "запросы")
+Rel(api, cart, "gRPC", "операции")
+Rel(cart, redis, "GET/SET", "снапшоты")
+Rel(api, db, "SQL", "заказы")
+Rel(api, notify, "async", "события")
+Rel(notify, sms, "HTTP", "отправка")
+Rel(api, payment, "HTTPS", "оплата")
+Rel(store, web, "контейнер", "хостинг")
+@enduml

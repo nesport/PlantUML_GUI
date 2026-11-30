@@ -1,0 +1,39 @@
+@startuml
+title Процесс оплаты (Sequence)
+actor Клиент as c
+participant "SPA" as web order 1
+participant "API" as api order 2
+database "База" as db order 3
+participant "Платёжный шлюз" as pay order 4
+
+== Авторизация ==
+c -> web: Открыть каталог
+web --> c: Список товаров
+c -> web: Выбрать товар
+web -> api: POST /cart/add
+activate api
+api -> db: INSERT cart_item
+db --> api: ok
+api --> web: 201 Created
+deactivate api
+
+== Оформление ==
+c -> web: Нажать «Оформить»
+web -> api: POST /checkout
+activate api
+api -> pay: Запрос оплаты
+activate pay
+pay --> api: Ссылка на оплату
+deactivate pay
+api -> web: redirect_url
+web --> c: Показать оплату
+c -> pay: Подтвердить оплату
+activate pay
+pay -> api: webhook paid
+deactivate pay
+api -> db: UPDATE orders SET status='paid'
+db --> api: ok
+api --> web: Статус оплачен
+deactivate api
+web --> c: Заказ оплачен
+@enduml

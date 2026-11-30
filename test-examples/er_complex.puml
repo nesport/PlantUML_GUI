@@ -1,0 +1,45 @@
+@startuml
+title Учебный процесс (ER, crow's foot)
+hide circle
+skinparam linetype ortho
+
+entity "Студент" as student {
+  * id : int <<PK>>
+  --
+  full_name : varchar
+  birth_date : date
+  group_id : int <<FK>>
+}
+entity "Группа" as grp {
+  * id : int <<PK>>
+  --
+  name : varchar
+  course : int
+}
+entity "Преподаватель" as teacher {
+  * id : int <<PK>>
+  --
+  full_name : varchar
+  dept : varchar
+}
+entity "Дисциплина" as subject {
+  * id : int <<PK>>
+  --
+  title : varchar
+  hours : int
+}
+entity "Оценка" as grade {
+  * id : int <<PK>>
+  --
+  student_id : int <<FK>>
+  subject_id : int <<FK>>
+  value : int
+  date : date
+}
+
+student }o--|| grp : учится в
+teacher ||--o{ subject : ведёт
+student ||--o{ grade : получает
+subject ||--o{ grade : по дисциплине
+subject }o--o{ teacher : преподаёт
+@enduml

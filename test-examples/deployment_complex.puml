@@ -1,0 +1,25 @@
+@startuml
+title Продакшн-инфраструктура (Deployment)
+node "Облако" {
+  node "Kubernetes Cluster" {
+    node "Pod: API" {
+      artifact "api.jar"
+      component "API Service"
+    }
+    node "Pod: Worker" {
+      artifact "worker.jar"
+      component "Queue Consumer"
+    }
+  }
+  database "PostgreSQL" as db
+  database "Redis" as redis
+}
+node "Браузер пользователя" as browser
+cloud "Платёжный провайдер" as pay
+
+browser --> "Pod: API" : HTTPS
+"API Service" --> db : 5432
+"API Service" --> redis : 6379
+"API Service" --> "Pod: Worker" : gRPC
+"Queue Consumer" --> pay : REST
+@enduml

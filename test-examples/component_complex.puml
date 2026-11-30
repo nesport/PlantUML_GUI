@@ -1,0 +1,47 @@
+@startuml
+allowmixing
+title Сервисная шина (компоненты и классы)
+package "API-слой" {
+  component "REST Gateway" as gw
+  component "Auth Module" as auth
+  component "Rate Limiter" as limiter
+}
+package "Домен" {
+  component "Order Service" as OrderService
+  component "Catalog Service" as CatalogService
+  database "PostgreSQL" as db
+}
+component "Message Broker" as mq
+actor "Админ" as adm
+
+gw --> auth : JWT проверка
+gw --> limiter : quota
+gw --> OrderService : create
+OrderService --> db : SQL
+OrderService --> mq : event
+mq ..> CatalogService : consume
+adm --> gw : настройки
+
+class Order {
+  +String id
+  +BigDecimal total
+  +OrderStatus status
+  +List<OrderItem> items
+  +apply(Payment p) void
+}
+class OrderItem {
+  +String sku
+  +int qty
+  +Money price
+}
+enum OrderStatus {
+  CREATED
+  PAID
+  SHIPPED
+  CANCELLED
+}
+Order "1" *-- "0..*" OrderItem : содержит
+Order --> OrderStatus
+database "Audit" as audit
+OrderService ..> audit : write
+@enduml

@@ -1,0 +1,38 @@
+@startuml
+title Состояние корзины (Object Diagram)
+object "Пользователь" as u {
+  id = 42
+  name = "Ivan"
+}
+object "Корзина" as cart {
+  id = 7
+  total = 1290
+}
+object "Товар" as p1 {
+  sku = "A-100"
+  price = 990
+}
+object "Товар" as p2 {
+  sku = "B-200"
+  price = 300
+}
+object "Позиция" as ok1 {
+  qty = 1
+  sum = 990
+}
+object "Позиция" as ok2 {
+  qty = 1
+  sum = 300
+}
+object "Промокод" as prom {
+  code = "WELCOME10"
+  discount = 100
+}
+u --> cart : владеет
+cart o-- ok1 : содержит
+cart o-- ok2 : содержит
+ok1 --> p1 : товар
+ok2 --> p2 : товар
+cart --> prom : применён
+p1 ..> p2 : рекомендуем
+@enduml

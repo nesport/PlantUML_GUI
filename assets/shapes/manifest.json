@@ -1,0 +1,134 @@
+{
+  "actor": {
+    "file": "assets/shapes/actor.svg",
+    "w": 26,
+    "h": 58,
+    "n": 2
+  },
+  "artifact": {
+    "file": "assets/shapes/artifact.svg",
+    "w": 53.399,
+    "h": 39.297,
+    "n": 4
+  },
+  "boundary": {
+    "file": "assets/shapes/boundary.svg",
+    "w": 41,
+    "h": 24,
+    "n": 2
+  },
+  "card": {
+    "file": "assets/shapes/card.svg",
+    "w": 43.399,
+    "h": 22.297,
+    "n": 1
+  },
+  "cloud": {
+    "file": "assets/shapes/cloud.svg",
+    "w": 62.323,
+    "h": 53.136,
+    "n": 1
+  },
+  "collections": {
+    "file": "assets/shapes/collections.svg",
+    "w": 43.399,
+    "h": 36.297,
+    "n": 2
+  },
+  "component": {
+    "file": "assets/shapes/component.svg",
+    "w": 63.399,
+    "h": 46.297,
+    "n": 4
+  },
+  "control": {
+    "file": "assets/shapes/control.svg",
+    "w": 24,
+    "h": 29,
+    "n": 2
+  },
+  "database": {
+    "file": "assets/shapes/database.svg",
+    "w": 43.399,
+    "h": 45.297,
+    "n": 2
+  },
+  "entity": {
+    "file": "assets/shapes/entity.svg",
+    "w": 24,
+    "h": 24,
+    "n": 2
+  },
+  "file": {
+    "file": "assets/shapes/file.svg",
+    "w": 43.399,
+    "h": 36.297,
+    "n": 2
+  },
+  "folder": {
+    "file": "assets/shapes/folder.svg",
+    "w": 70,
+    "h": 54.297,
+    "n": 2
+  },
+  "frame": {
+    "file": "assets/shapes/frame.svg",
+    "w": 63.399,
+    "h": 46.297,
+    "n": 2
+  },
+  "hexagon": {
+    "file": "assets/shapes/hexagon.svg",
+    "w": 46.8,
+    "h": 26.3,
+    "n": 1
+  },
+  "interface": {
+    "file": "assets/shapes/interface.svg",
+    "w": 16,
+    "h": 16,
+    "n": 1
+  },
+  "node": {
+    "file": "assets/shapes/node.svg",
+    "w": 63.399,
+    "h": 46.297,
+    "n": 4
+  },
+  "person": {
+    "file": "assets/shapes/person.svg",
+    "w": 43.399,
+    "h": 52.967,
+    "n": 2
+  },
+  "queue": {
+    "file": "assets/shapes/queue.svg",
+    "w": 43.399,
+    "h": 26.297,
+    "n": 2
+  },
+  "rectangle": {
+    "file": "assets/shapes/rectangle.svg",
+    "w": 43.399,
+    "h": 36.297,
+    "n": 1
+  },
+  "stack": {
+    "file": "assets/shapes/stack.svg",
+    "w": 73.399,
+    "h": 36.297,
+    "n": 2
+  },
+  "storage": {
+    "file": "assets/shapes/storage.svg",
+    "w": 43.399,
+    "h": 36.297,
+    "n": 1
+  },
+  "usecase": {
+    "file": "assets/shapes/usecase.svg",
+    "w": 39.092,
+    "h": 29.048,
+    "n": 1
+  }
+}
