@@ -1,5 +1,4 @@
 # Собираемые/локальные артефакты
-*.AppImage
-*.appimage
 node_modules/
 .DS_Store
+.AppImage
