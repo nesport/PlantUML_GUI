@@ -1,5 +1,27 @@
 'use strict';
 
+let savePending = null;
+
+function confirmSave(onProceed) {
+  if (!state.dirty) { if (onProceed) onProceed(); return; }
+  savePending = onProceed;
+  const modal = byId('save-modal');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function finishSave() {
+  const fn = savePending;
+  savePending = null;
+  const modal = byId('save-modal');
+  if (modal) modal.classList.add('hidden');
+  if (fn) fn();
+}
+
+function cancelSave() {
+  savePending = null;
+  const modal = byId('save-modal');
+  if (modal) modal.classList.add('hidden');
+}
 function switchTab(name) {
   document.querySelectorAll('.tab').forEach(function (btn) {
     btn.classList.toggle('active', btn.getAttribute('data-tab') === name);
@@ -12,27 +34,16 @@ function switchTab(name) {
 
 function populateTemplates() {
   if (!els.templateSelect || !window.PumlTemplates) return;
-  [
-    { id: 'visual', label: 'Визуальные' },
-    { id: 'code', label: 'Только код' }
-  ].forEach(function (group) {
-    const items = window.PumlTemplates.list.filter(function (t) { return t.group === group.id; });
-    if (!items.length) return;
-    const og = document.createElement('optgroup');
-    og.label = group.label;
-    items.forEach(function (tpl) {
-      const opt = document.createElement('option');
-      opt.value = tpl.id;
-      opt.textContent = tpl.label;
-      og.appendChild(opt);
-    });
-    els.templateSelect.appendChild(og);
+  window.PumlTemplates.list.forEach(function (tpl) {
+    const opt = document.createElement('option');
+    opt.value = tpl.id;
+    opt.textContent = tpl.label;
+    els.templateSelect.appendChild(opt);
   });
 }
 
 function wireToolbar() {
-  byId('btn-new').addEventListener('click', newDiagram);
-  byId('btn-example').addEventListener('click', loadExample);
+  byId('btn-new').addEventListener('click', function () { confirmSave(newDiagram); });
   byId('btn-import').addEventListener('click', function () { els.fileInput.click(); });
   els.fileInput.addEventListener('change', function () {
     if (els.fileInput.files && els.fileInput.files[0]) importFile(els.fileInput.files[0]);
@@ -52,6 +63,21 @@ function wireToolbar() {
   byId('btn-zoom-in').addEventListener('click', function () { zoomBy(1.15); });
   byId('btn-fit').addEventListener('click', fitView);
   byId('btn-apply').addEventListener('click', applyCode);
+  byId('save-puml').addEventListener('click', function () {
+    if (!savePending) return;
+    exportPuml();
+    finishSave();
+  });
+  byId('save-svg').addEventListener('click', function () {
+    if (!savePending) return;
+    exportSvg();
+    finishSave();
+  });
+  byId('save-skip').addEventListener('click', function () {
+    if (!savePending) return;
+    finishSave();
+  });
+  byId('save-cancel').addEventListener('click', cancelSave);
   if (els.templateSelect) {
     els.templateSelect.addEventListener('change', function () {
       const id = this.value;
@@ -59,13 +85,19 @@ function wireToolbar() {
       if (!id) return;
       const tpl = window.PumlTemplates && window.PumlTemplates.get(id);
       if (!tpl) return;
-      els.code.value = tpl.code;
-      applyCode();
-      setStatus('шаблон: ' + tpl.label, 'ok');
+      confirmSave(function () {
+        els.code.value = tpl.code;
+        applyCode();
+        markClean();
+        setStatus('шаблон: ' + tpl.label, 'ok');
+      });
     });
   }
   byId('btn-copy').addEventListener('click', copyCode);
   byId('btn-refresh-preview').addEventListener('click', updatePreview);
+  byId('btn-preview-zoom-out').addEventListener('click', function () { setPreviewZoom(state.previewZoom * 0.85); });
+  byId('btn-preview-zoom-in').addEventListener('click', function () { setPreviewZoom(state.previewZoom * 1.15); });
+  byId('btn-preview-fit').addEventListener('click', applyPreviewFit);
   byId('btn-del-node').addEventListener('click', deleteSelection);
   byId('btn-del-edge').addEventListener('click', deleteSelection);
   byId('btn-color-clear').addEventListener('click', function () {
@@ -73,12 +105,13 @@ function wireToolbar() {
     if (!n) return;
     beginEdit();
     n.color = '';
-    els.inColor.value = '#dbe8ff';
+    els.inColor.value = NODE_FILL;
     renderNodes();
     regenCode();
   });
   els.chkHints.addEventListener('change', regenCode);
   els.code.addEventListener('input', function () {
+    markDirty();
     setStatus('изменено — нажмите «Применить код»', 'dirty');
   });
   els.serverUrl.addEventListener('change', function () {
@@ -88,12 +121,19 @@ function wireToolbar() {
   els.previewImg.addEventListener('load', function () {
     els.previewError.classList.add('hidden');
     els.previewImg.classList.remove('hidden');
+    applyPreviewZoom();
   });
   els.previewImg.addEventListener('error', function () {
     els.previewImg.classList.add('hidden');
     els.previewError.classList.remove('hidden');
-    els.previewError.textContent = 'Не удалось получить превью с PlantUML-сервера. Проверьте адрес и доступ к сети.';
+    els.previewError.textContent = 'Failed to get the preview from the PlantUML server. Check the URL and network access.';
   });
+  if (els.previewBox) {
+    els.previewBox.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      setPreviewZoom(state.previewZoom * (e.deltaY < 0 ? 1.15 : 0.85));
+    });
+  }
   document.querySelectorAll('.tab').forEach(function (btn) {
     btn.addEventListener('click', function () { switchTab(btn.getAttribute('data-tab')); });
   });
@@ -224,6 +264,94 @@ function startSeqLinkDrag(id, clientX, clientY) {
   drawSeqLinkPreview();
 }
 
+// ---- sequence participant horizontal drag (reorder columns) ----
+
+function startPartDrag(id, clientX, clientY) {
+  const p = seqParticipant(id);
+  if (!p) return;
+  const w = screenToWorld(clientX, clientY);
+  state.partDrag = {
+    id: id,
+    startX: p._cx,
+    curX: w.x,
+    fromIdx: state.diagram.seq.participants.indexOf(p),
+    moved: false,
+    headerTop: state._seqLayout ? state._seqLayout.headerTop : 0,
+    slotX: -1
+  };
+  updatePartDragVisual();
+}
+
+function partInsertIndex(curX) {
+  const seq = state.diagram.seq;
+  const d = state.partDrag;
+  if (!seq || !d) return 0;
+  const others = seq.participants.filter(function (p2) { return p2.id !== d.id && p2._cx != null; });
+  let idx = others.length;
+  for (let i = 0; i < others.length; i += 1) {
+    if (curX < others[i]._cx) { idx = i; break; }
+  }
+  return idx;
+}
+
+function updatePartDragVisual() {
+  const d = state.partDrag;
+  if (!d) return;
+  const p = seqParticipant(d.id);
+  if (!p || !p._box) return;
+  // move the header box so it follows the cursor horizontally
+  const g = els.layerNodes.querySelector('[data-kind="participant"][data-id="' + d.id + '"]');
+  if (g) {
+    const newLeft = Math.round(d.curX - p._box.w / 2);
+    g.setAttribute('transform', 'translate(' + newLeft + ',' + d.headerTop + ')');
+  }
+  // draw a caret at the slot where the participant would be inserted
+  if (els.layerOverlay) els.layerOverlay.innerHTML = '';
+  const idx = partInsertIndex(d.curX);
+  const others = state.diagram.seq.participants.filter(function (p2) { return p2.id !== d.id && p2._box; });
+  let x;
+  if (!others.length) {
+    x = d.curX;
+  } else if (idx === 0) {
+    x = others[0]._left - 42;
+  } else if (idx >= others.length) {
+    const last = others[others.length - 1];
+    x = last._left + last._box.w + 42;
+  } else {
+    x = (others[idx - 1]._left + others[idx - 1]._box.w + others[idx]._left) / 2;
+  }
+  d.slotX = x;
+  const bottom = state._seqLayout ? state._seqLayout.bottom : 0;
+  const caret = svgEl('line', {
+    x1: x, y1: d.headerTop, x2: x, y2: bottom,
+    stroke: '#4c8dff', 'stroke-width': 2.2, 'stroke-dasharray': '4 4'
+  });
+  caret.style.pointerEvents = 'none';
+  els.layerOverlay.appendChild(caret);
+}
+
+function finishPartDrag() {
+  const d = state.partDrag;
+  if (!d) return;
+  const seq = state.diagram.seq;
+  const p = seqParticipant(d.id);
+  const idx = partInsertIndex(d.curX);
+  const moved = d.moved;
+  state.partDrag = null;
+  if (els.layerOverlay) els.layerOverlay.innerHTML = '';
+  if (!moved || !p || !seq) { select('participant', d.id); return; }
+  const arr = seq.participants;
+  const cur = arr.indexOf(p);
+  if (cur < 0) return;
+  arr.splice(cur, 1);
+  arr.splice(idx, 0, p);
+  pushUndo();
+  renderAll();
+  regenCode();
+  select('participant', p.id);
+  setStatus('участник перемещён', 'ok');
+}
+
 function cancelSeqLinkDrag() {
   state.seqLink = null;
   if (els.layerOverlay) els.layerOverlay.innerHTML = '';
@@ -341,6 +469,7 @@ function wireCanvas() {
         return;
       }
       select('participant', id);
+      startPartDrag(id, ev.clientX, ev.clientY);
       return;
     }
     const port = ev.target.closest ? ev.target.closest('.node-port') : null;
@@ -383,6 +512,7 @@ function wireCanvas() {
     // A detected double-click must not also start a drag / message drag.
     state.drag = null;
     state.msgDrag = null;
+    state.partDrag = null;
     if (els.layerOverlay) els.layerOverlay.innerHTML = '';
     ev.preventDefault();
     ev.stopPropagation();
@@ -468,6 +598,13 @@ function wireCanvas() {
   });
 
   window.addEventListener('pointermove', function (ev) {
+    if (state.partDrag) {
+      const w = screenToWorld(ev.clientX, ev.clientY);
+      state.partDrag.curX = w.x;
+      if (Math.abs(w.x - state.partDrag.startX) > 3) state.partDrag.moved = true;
+      updatePartDragVisual();
+      return;
+    }
     if (state.seqLink) {
       const w = screenToWorld(ev.clientX, ev.clientY);
       state.seqLink.curX = w.x;
@@ -521,6 +658,10 @@ function wireCanvas() {
   });
 
   window.addEventListener('pointerup', function (ev) {
+    if (state.partDrag) {
+      finishPartDrag();
+      return;
+    }
     if (state.seqLink) {
       finishSeqLinkDrag(ev.clientX, ev.clientY);
       return;
@@ -857,6 +998,7 @@ function init() {
   if (state.codeOnly) syncCodeFromState();
   else regenCode();
   if (!state.codeOnly) setMode('select');
+  markClean();
   updateHistoryButtons();
   requestAnimationFrame(function () { fitView(); });
 

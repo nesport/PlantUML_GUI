@@ -246,6 +246,118 @@ function deleteSelection() {
   regenCode();
 }
 
+function deleteListEntity(type, id) {
+  if (state.codeOnly) return;
+  pushUndo();
+  if (isSeq()) {
+    if (type === 'participant') {
+      state.diagram.seq.participants = state.diagram.seq.participants.filter(function (p) { return p.id !== id; });
+      state.diagram.seq.events = state.diagram.seq.events.filter(function (e) {
+        return e.from !== id && e.to !== id && e.target !== id;
+      });
+    } else if (type === 'seqmsg') {
+      state.diagram.seq.events = state.diagram.seq.events.filter(function (e) { return e.id !== id; });
+    }
+  } else {
+    if (type === 'node') {
+      state.diagram.nodes = state.diagram.nodes.filter(function (n) { return n.id !== id; });
+      state.diagram.edges = state.diagram.edges.filter(function (e) { return e.from !== id && e.to !== id; });
+    } else if (type === 'edge') {
+      state.diagram.edges = state.diagram.edges.filter(function (e) { return e.id !== id; });
+    }
+  }
+  if (state.selected.type === type && state.selected.id === id) {
+    state.selected = { type: null, id: null };
+  }
+  renderAll();
+  regenCode();
+}
+
+function startListRename(li, type, id) {
+  if (state.codeOnly) return;
+  let initial = '';
+  if (isSeq()) {
+    if (type === 'participant') {
+      const p = seqParticipant(id); if (!p) return;
+      initial = p.label || p.id;
+    } else if (type === 'seqmsg') {
+      const e = seqEvent(id); if (!e) return;
+      initial = e.label || '';
+    }
+  } else {
+    if (type === 'node') {
+      const n = findNode(id); if (!n) return;
+      initial = n.label || n.id;
+    } else if (type === 'edge') {
+      const e = findEdge(id); if (!e) return;
+      initial = e.label || '';
+    }
+  }
+  const nameEl = li.querySelector('.name');
+  if (!nameEl) return;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'node-rename-input';
+  input.value = initial;
+  nameEl.replaceWith(input);
+  input.focus();
+  input.select();
+  let done = false;
+  function finish(commit) {
+    if (done) return;
+    done = true;
+    if (commit) {
+      applyListRename(type, id, input.value);
+      return;
+    }
+    renderAll();
+  }
+  input.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+  });
+  input.addEventListener('blur', function () { finish(true); });
+}
+
+function applyListRename(type, id, value) {
+  const val = String(value == null ? '' : value).trim();
+  if (isSeq()) {
+    if (type === 'participant') {
+      const p = seqParticipant(id); if (!p) return;
+      if (!val || val === p.label) { renderAll(); return; }
+      renameSeqParticipant(p, val);
+      return;
+    }
+    if (type === 'seqmsg') {
+      const e = seqEvent(id); if (!e) return;
+      if (val === e.label) { renderAll(); return; }
+      beginEdit();
+      e.label = val;
+      refreshVisual();
+      regenCode();
+      return;
+    }
+    renderAll();
+    return;
+  }
+  if (type === 'node') {
+    const n = findNode(id); if (!n) return;
+    if (!val || val === n.label) { renderAll(); return; }
+    renameNode(n, val);
+    return;
+  }
+  if (type === 'edge') {
+    const e = findEdge(id); if (!e) return;
+    if (val === e.label) { renderAll(); return; }
+    beginEdit();
+    e.label = val;
+    refreshVisual();
+    regenCode();
+    return;
+  }
+  renderAll();
+}
+
 function tidy() {
   if (state.codeOnly) return;
   pushUndo();
@@ -427,6 +539,7 @@ function nowStampFile() {
 function exportPuml() {
   regenCode();
   download(fileSlug() + '-' + nowStampFile() + '.puml', els.code.value, 'text/plain;charset=utf-8');
+  markClean();
 }
 
 function buildExportSvg() {
@@ -525,6 +638,7 @@ function exportSvg() {
     }).then(function (svg) {
       download(fileSlug() + '-' + nowStampFile() + '.svg', svg, 'image/svg+xml;charset=utf-8');
       setStatus('SVG сохранён', 'ok');
+      markClean();
     }).catch(function () {
       setStatus('не удалось получить SVG с PlantUML-сервера', 'err');
     });
@@ -533,6 +647,7 @@ function exportSvg() {
   const svg = buildExportSvg();
   if (!svg) return;
   download(fileSlug() + '-' + nowStampFile() + '.svg', svg, 'image/svg+xml;charset=utf-8');
+  markClean();
 }
 
 function previewActive() {
@@ -546,6 +661,39 @@ function previewUrl() {
   base = base.replace(/\/+$/, '');
   if (!/\/svg$/i.test(base)) base += '/svg';
   return base + '/~h' + toHex(els.code.value);
+}
+
+function setPreviewZoom(z) {
+  const clamped = Math.min(8, Math.max(0.05, z));
+  state.previewZoom = clamped;
+  applyPreviewZoom();
+}
+
+function applyPreviewZoom() {
+  const img = els.previewImg;
+  const z = state.previewZoom || 1;
+  if (els.previewZoomLabel) els.previewZoomLabel.textContent = Math.round(z * 100) + '%';
+  if (!img) return;
+  const w = img.naturalWidth;
+  if (!w) {
+    img.style.maxWidth = '';
+    img.style.width = '';
+    img.style.height = '';
+    return;
+  }
+  img.style.maxWidth = 'none';
+  img.style.width = Math.round(w * z) + 'px';
+  img.style.height = 'auto';
+}
+
+function applyPreviewFit() {
+  const box = els.previewBox;
+  const img = els.previewImg;
+  if (!box || !img) return;
+  const w = img.naturalWidth;
+  if (!w) return;
+  const bw = box.clientWidth - 20;
+  if (bw > 0 && w > 0) setPreviewZoom(Math.min(bw / w, 1));
 }
 
 function updatePreview() {
@@ -568,6 +716,7 @@ function importFile(file) {
   reader.onload = function () {
     els.code.value = String(reader.result || '');
     applyCode();
+    markClean();
   };
   reader.readAsText(file, 'utf-8');
 }
@@ -598,20 +747,6 @@ function fallbackCopy(text) {
   document.body.removeChild(ta);
 }
 
-function loadExample() {
-  pushUndo();
-  state.codeOnly = false;
-  state.diagramKind = 'UML';
-  state.rawCode = '';
-  state.diagram = PumlParser.parse(EXAMPLE);
-  normalizeDiagram();
-  state.selected = { type: null, id: null };
-  applyModeUI();
-  renderAll();
-  regenCode();
-  fitView();
-}
-
 function newDiagram() {
   pushUndo();
   state.codeOnly = false;
@@ -636,4 +771,5 @@ function newDiagram() {
   renderAll();
   regenCode();
   fitView();
+  markClean();
 }

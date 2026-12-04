@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>PlantUML GUI — визуальный редактор</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/styles.css?v=44">
+<link rel="stylesheet" href="css/styles.css?v=56">
 </head>
 <body>
 <div id="app">
@@ -18,27 +18,9 @@
       <span>PlantUML GUI</span>
     </div>
     <span id="type-badge" class="type-badge" title="Определённый тип диаграммы">UML · визуально</span>
-    <select id="template-select" class="template-select" title="Загрузить шаблон типа диаграммы">
-      <option value="">Шаблон типа…</option>
-    </select>
 
     <div class="group">
-      <button id="btn-new" title="Новая диаграмма">Новая</button>
-      <button id="btn-example" title="Загрузить пример">Пример</button>
-      <button id="btn-import" title="Импорт .puml">Импорт</button>
-      <input type="file" id="file-input" accept=".puml,.txt,.iuml,.plantuml,text/plain" hidden>
-      <button id="btn-export-puml" title="Скачать .puml">Экспорт .puml</button>
-      <button id="btn-export-svg" title="Скачать .svg">Экспорт .svg</button>
-    </div>
-
-    <div class="group">
-      <button id="btn-add-node" title="Добавить узел">+ Узел</button>
-      <button id="btn-connect" title="Режим создания связей">Связь</button>
-      <button id="btn-delete" title="Удалить выбранное">Удалить</button>
       <button id="btn-tidy" title="Разложить узлы">Разложить</button>
-    </div>
-
-    <div class="group">
       <button id="btn-undo" title="Отменить (Ctrl+Z)">↶</button>
       <button id="btn-redo" title="Повторить (Ctrl+Shift+Z)">↷</button>
       <span class="sep"></span>
@@ -47,6 +29,10 @@
       <button id="btn-zoom-in" title="Увеличить">+</button>
       <button id="btn-fit" title="Вписать в экран">Вписать</button>
     </div>
+
+    <select id="template-select" class="template-select" title="Загрузить шаблон типа диаграммы">
+      <option value="">Шаблон типа…</option>
+    </select>
 
     <div class="group right">
       <label class="chk" title="Добавлять скрытые связи, подсказывающие PlantUML расстановку">
@@ -59,6 +45,20 @@
 
   <main id="main">
     <aside class="panel left">
+      <div class="toolbar-vertical">
+        <div class="vgroup file">
+          <button id="btn-new" title="Новая диаграмма">Новая</button>
+          <button id="btn-import" title="Импорт .puml">Импорт</button>
+          <input type="file" id="file-input" accept=".puml,.txt,.iuml,.plantuml,text/plain" hidden>
+          <button id="btn-export-puml" title="Скачать .puml">Экспорт .puml</button>
+          <button id="btn-export-svg" title="Скачать .svg">Экспорт .svg</button>
+        </div>
+        <div class="vgroup edit">
+          <button id="btn-add-node" title="Добавить узел">+ Узел</button>
+          <button id="btn-connect" title="Режим создания связей">Связь</button>
+          <button id="btn-delete" title="Удалить выбранное">Удалить</button>
+        </div>
+      </div>
       <section class="section">
         <h2>Свойства</h2>
 
@@ -117,7 +117,7 @@
           <label>Стереотип<input id="in-stereo" type="text" placeholder="например service"></label>
           <label class="row">
             <span>Цвет</span>
-            <input id="in-color" type="color" value="#1f3a5f">
+            <input id="in-color" type="color" value="#f5f6f8">
             <button id="btn-color-clear" type="button" class="mini" title="Сбросить цвет">сброс</button>
           </label>
           <button id="btn-del-node" type="button" class="danger">Удалить узел</button>
@@ -169,7 +169,7 @@
       <svg id="canvas" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-            <circle cx="1" cy="1" r="1" fill="#d7dee9"></circle>
+            <circle cx="1" cy="1" r="1" fill="#e1e6ee"></circle>
           </pattern>
           <marker id="m-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" fill="#64748b"></path>
@@ -224,7 +224,7 @@
     <aside class="panel right">
       <div class="tabs">
         <button class="tab active" data-tab="code">PlantUML-код</button>
-        <button class="tab" data-tab="preview">Превью PlantUML</button>
+        <button class="tab" data-tab="preview">Preview</button>
         <span id="sync-dot" class="sync-dot" title="Код синхронизирован"></span>
       </div>
 
@@ -238,25 +238,43 @@
 
       <div id="tab-preview" class="tabpane">
         <div class="preview-head">
+          <button id="btn-preview-zoom-out" type="button" class="mini" title="Zoom out">−</button>
+          <span id="preview-zoom-label" class="zoom-label">100%</span>
+          <button id="btn-preview-zoom-in" type="button" class="mini" title="Zoom in">+</button>
+          <button id="btn-preview-fit" type="button" class="mini" title="Fit to view">Fit</button>
+          <span class="sep"></span>
           <input id="server-url" type="text" spellcheck="false" placeholder="https://www.plantuml.com/plantuml">
-          <button id="btn-refresh-preview" type="button" class="mini">Обновить</button>
+          <button id="btn-refresh-preview" type="button" class="mini">Refresh</button>
         </div>
         <div id="preview-box">
           <img id="preview-img" alt="PlantUML preview">
         </div>
         <div id="preview-error" class="preview-error hidden"></div>
-        <div class="preview-note muted">Превью рендерит внешний PlantUML-сервер. Если он недоступен, визуальный редактор продолжает работать локально.</div>
+        <div class="preview-note muted">The preview is rendered by an external PlantUML server. If it is unavailable, the visual editor keeps working locally.</div>
       </div>
     </aside>
   </main>
 </div>
 
-<script src="js/parser.js?v=44"></script>
-<script src="js/generator.js?v=44"></script>
-<script src="js/templates.js?v=44"></script>
-<script src="js/shapes.js?v=44"></script>
-<script src="js/core.js?v=44"></script>
-<script src="js/actions.js?v=44"></script>
-<script src="js/main.js?v=44"></script>
+<div id="save-modal" class="overlay hidden">
+  <div class="modal">
+    <div class="modal-title">Сохранить текущую диаграмму?</div>
+    <div class="modal-text">В текущей диаграмме есть несохранённые изменения. Сохранить её перед загрузкой нового документа?</div>
+    <div class="modal-actions">
+      <button id="save-puml" class="primary">Скачать .puml</button>
+      <button id="save-svg">Скачать .svg</button>
+      <button id="save-skip">Не сохранять</button>
+      <button id="save-cancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/parser.js?v=56"></script>
+<script src="js/generator.js?v=56"></script>
+<script src="js/templates.js?v=56"></script>
+<script src="js/shapes.js?v=56"></script>
+<script src="js/core.js?v=56"></script>
+<script src="js/actions.js?v=56"></script>
+<script src="js/main.js?v=56"></script>
 </body>
 </html>

@@ -51,13 +51,19 @@ Web --> DBS : SQL
     {
       id: 'sequence', label: 'Sequence', group: 'code',
       code: `@startuml
-actor User
-participant "Web App" as Web
-database "DB" as DB
-User -> Web : request
-Web -> DB : query
-DB --> Web : result
-Web --> User : response
+actor "Клиент" as Client
+participant "Корзина" as Cart
+participant "Платёжный шлюз" as Gateway
+participant "Банк" as Bank
+database "БД заказов" as DB
+Client -> Cart : Оформить заказ
+Cart -> Gateway : Создать платёж
+Gateway -> Bank : Авторизация
+Bank --> Gateway : Одобрено
+Gateway -> Cart : Платёж успешен
+Cart -> DB : Сохранить заказ
+DB --> Cart : Подтверждение
+Cart --> Client : Заказ оплачен
 @enduml`
     },
     {

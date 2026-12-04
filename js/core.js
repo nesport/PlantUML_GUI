@@ -26,40 +26,22 @@ const EXAMPLE = [
   '@enduml'
 ].join('\n');
 
-const PALETTE = {
-  'class': { fill: '#dbe8ff', stroke: '#3b74d8', text: '#16263f' },
-  'abstract class': { fill: '#e0e3ff', stroke: '#5b86e6', text: '#1b2340' },
-  'interface': { fill: '#d5f0fb', stroke: '#1e9bd8', text: '#0f2d3a' },
-  'enum': { fill: '#dcf5ec', stroke: '#0f9d70', text: '#0e2b20' },
-  'annotation': { fill: '#dcf5ec', stroke: '#0f9d70', text: '#0e2b20' },
-  'struct': { fill: '#dcf5ec', stroke: '#0f9d70', text: '#0e2b20' },
-  'exception': { fill: '#fbe0e0', stroke: '#d34848', text: '#4a1414' },
-  'entity': { fill: '#ece0fb', stroke: '#9b5de5', text: '#2a1a3a' },
-  'component': { fill: '#d9f4e6', stroke: '#0f9d70', text: '#0c2f22' },
-  'actor': { fill: '#e4ddfc', stroke: '#7a5bd8', text: '#241c48' },
-  'usecase': { fill: '#faeed0', stroke: '#c7860e', text: '#3a2a08' },
-  'database': { fill: '#fbe0ee', stroke: '#d45c9a', text: '#43122b' },
-  'node': { fill: '#e8ecf2', stroke: '#7b8ba1', text: '#1b2530' },
-  'rectangle': { fill: '#e8ecf2', stroke: '#7b8ba1', text: '#1b2530' },
-  'package': { fill: '#e8ecf2', stroke: '#7b8ba1', text: '#1b2530' },
-  'object': { fill: '#dbe8ff', stroke: '#4a8ae0', text: '#16263f' },
-  'state': { fill: '#eef8d1', stroke: '#84bd16', text: '#223308' },
-  'cloud': { fill: '#d9f4f8', stroke: '#1fb0d0', text: '#0e2c33' },
-  'queue': { fill: '#d9f3f6', stroke: '#12b0d0', text: '#0a2e35' },
-  'storage': { fill: '#fbeed6', stroke: '#c7860e', text: '#3a2a08' },
-  'file': { fill: '#fbeed6', stroke: '#c7860e', text: '#3a2a08' },
-  'artifact': { fill: '#fbeed6', stroke: '#c7860e', text: '#3a2a08' },
-  'card': { fill: '#e8ecf2', stroke: '#7b8ba1', text: '#1b2530' },
-  'control': { fill: '#d9f3f6', stroke: '#12b0d0', text: '#0a2e35' },
-  'boundary': { fill: '#d9f3f6', stroke: '#12b0d0', text: '#0a2e35' },
-  'collections': { fill: '#d9f3f6', stroke: '#12b0d0', text: '#0a2e35' },
-  'person': { fill: '#e4ddfc', stroke: '#7a5bd8', text: '#241c48' },
-  'participant': { fill: '#fdf6d8', stroke: '#c8a24a', text: '#3a2e10' },
-  'hexagon': { fill: '#faeed0', stroke: '#c7860e', text: '#3a2a08' },
-  'folder': { fill: '#fbeed6', stroke: '#c7860e', text: '#3a2a08' },
-  'frame': { fill: '#e8ecf2', stroke: '#7b8ba1', text: '#1b2530' },
-  'stack': { fill: '#d9f3f6', stroke: '#12b0d0', text: '#1b2530' }
-};
+// Единый стиль узлов для всех типов диаграмм: почти белый (слегка серый) фон,
+// почти чёрный (тёмно-серый) контур и тёмный текст.
+const NODE_FILL = '#f5f6f8';
+const NODE_STROKE = '#6b7280';
+const NODE_TEXT = '#1b1e23';
+
+const PALETTE = {};
+[
+  'class', 'abstract class', 'interface', 'enum', 'annotation', 'struct',
+  'exception', 'entity', 'component', 'actor', 'usecase', 'database',
+  'node', 'rectangle', 'package', 'object', 'state', 'cloud', 'queue',
+  'storage', 'file', 'artifact', 'card', 'control', 'boundary',
+  'collections', 'person', 'participant', 'hexagon', 'folder', 'frame', 'stack'
+].forEach(function (name) {
+  PALETTE[name] = { fill: NODE_FILL, stroke: NODE_STROKE, text: NODE_TEXT };
+});
 
 const state = {
   diagram: { title: '', direction: '', nodes: [], edges: [], extrasPre: [], extrasPost: [] },
@@ -77,13 +59,16 @@ const state = {
   seqFrom: null,
   seqLink: null,
   msgDrag: null,
+  partDrag: null,
   editPushed: false,
   previewTimer: null,
+  previewZoom: 1,
   saveTimer: null,
   renderPending: false,
   codeOnly: false,
   rawCode: '',
-  diagramKind: 'UML'
+  diagramKind: 'UML',
+  dirty: false
 };
 
 const els = {};
@@ -219,6 +204,7 @@ function cacheEls() {
     'in-title', 'in-direction', 'in-label', 'in-alias', 'in-shape', 'in-stereo', 'in-color',
     'in-edge-label', 'in-edge-arrow', 'edge-from', 'edge-to', 'node-list', 'node-count',
     'code', 'code-status', 'sync-dot', 'server-url', 'preview-img', 'preview-error',
+    'preview-box', 'preview-zoom-label',
     'chk-hints', 'file-input', 'btn-connect', 'btn-apply',
     'type-badge', 'template-select', 'inspector-codeonly', 'canvas-empty', 'canvas-empty-title', 'canvas-empty-text'
   ].forEach(function (id) {
@@ -251,6 +237,8 @@ function cacheEls() {
   els.serverUrl = els['server-url'];
   els.previewImg = els['preview-img'];
   els.previewError = els['preview-error'];
+  els.previewBox = els['preview-box'];
+  els.previewZoomLabel = els['preview-zoom-label'];
   els.chkHints = els['chk-hints'];
   els.fileInput = els['file-input'];
   els.btnConnect = els['btn-connect'];
@@ -290,8 +278,8 @@ function textEl(x, y, value, size, fill, anchor, weight) {
 
 function styleFor(shape, color) {
   const base = PALETTE[String(shape || '').toLowerCase()] || PALETTE['class'];
-  const fill = (color && String(color).trim()) ? String(color).trim() : '#ffffff';
-  return { fill: fill, stroke: base.stroke, text: base.text };
+  const explicit = (color && String(color).trim()) ? String(color).trim() : '';
+  return { fill: explicit || base.fill, stroke: base.stroke, text: base.text };
 }
 
 function findNode(id) {
@@ -345,13 +333,13 @@ function measureNode(n) {
   const body = Array.isArray(n.body) ? n.body.filter(function (b) { return String(b).trim() !== ''; }) : [];
   let width = 0;
   wrapLabel(n.label, 24).forEach(function (line) {
-    width = Math.max(width, textWidth(line, 13));
+    width = Math.max(width, textWidth(line, 15));
   });
   body.forEach(function (b) {
-    width = Math.max(width, textWidth(String(b).trim(), 10.5));
+    width = Math.max(width, textWidth(String(b).trim(), 12));
   });
   const w = Math.ceil(Math.max(150, Math.min(380, width + 34)));
-  const maxChars = Math.max(8, Math.floor((w - 26) / 7.4));
+  const maxChars = Math.max(8, Math.floor((w - 26) / 8.7));
   const lines = wrapLabel(n.label, maxChars);
   // Actor/person place the label BELOW the genuine figure (figure keeps its
   // natural geometry on top); other shapes keep text INSIDE the figure.
@@ -360,14 +348,14 @@ function measureNode(n) {
   let h;
   if (below && geom) {
     const shapeH = geom.h;      // natural figure height
-    let th = 10 + lines.length * 18;
-    if (n.stereotype) th += 16;
-    if (body.length) th += 6 + body.length * 14;
+    let th = 12 + lines.length * 20;
+    if (n.stereotype) th += 18;
+    if (body.length) th += 6 + body.length * 16;
     h = shapeH + th;
   } else {
-    h = 34 + lines.length * 18 + 8;
-    if (n.stereotype) h += 16;
-    if (body.length) h += 6 + body.length * 14;
+    h = 36 + lines.length * 20 + 10;
+    if (n.stereotype) h += 18;
+    if (body.length) h += 6 + body.length * 16;
   }
   h = Math.ceil(Math.max(58, h));
   n.w = w;
@@ -389,7 +377,7 @@ function renderNodes() {
       transform: 'translate(' + n.x + ',' + n.y + ')'
     });
     const sel = isSelected('node', n.id);
-    const sw = sel ? 2.5 : 1.5;
+    const sw = sel ? 1.6 : 0.75;
 
     if (m.below && hasShape(n.shape)) {
       // Actor / person: draw the genuine figure (natural size) on top, label below.
@@ -397,7 +385,8 @@ function renderNodes() {
       const availW = m.w - 8;
       const availH = geom.h;               // figure region keeps its natural height
       const unit = Math.min(availW / geom.w, availH / geom.h);
-      const fw = geom.w * unit;
+      const wMul = geom.wMul || 1;         // actor ×1.30, person ×0.75
+      const fw = geom.w * unit * wMul;
       const fh = geom.h * unit;
       const shapeG = svgEl('g', { transform: 'translate(' + (m.w - fw) / 2 + ',' + 4 + ')' });
       PumlShape.drawShape(shapeG, n.shape, fw, fh, style, { strokeWidth: sw });
@@ -405,19 +394,19 @@ function renderNodes() {
       // flexible hit/selection box
       g.appendChild(svgEl('rect', { x: 0, y: 0, width: m.w, height: m.h, fill: 'transparent', stroke: 'none' }));
       // label below the figure
-      let y = fh + 16;
+      let y = fh + 18;
       m.lines.forEach(function (line, idx) {
-        g.appendChild(textEl(m.w / 2, y + idx * 18, line, 13, style.text, 'middle', 600));
+        g.appendChild(textEl(m.w / 2, y + idx * 20, line, 15, style.text, 'middle', 600));
       });
-      y += m.lines.length * 18;
+      y += m.lines.length * 20;
       if (n.stereotype) {
-        g.appendChild(textEl(m.w / 2, y + 10, '«' + n.stereotype + '»', 10, '#5c6f8a', 'middle', 400));
-        y += 16;
+        g.appendChild(textEl(m.w / 2, y + 11, '«' + n.stereotype + '»', 11.5, '#4f545c', 'middle', 400));
+        y += 18;
       }
       if (m.body.length) {
         y += 4;
         m.body.forEach(function (b, idx) {
-          const t = textEl(m.w / 2, y + idx * 14, String(b).trim(), 10.5, '#5c6f8a', 'middle', 400);
+          const t = textEl(m.w / 2, y + idx * 16, String(b).trim(), 12, '#4f545c', 'middle', 400);
           t.setAttribute('font-family', 'ui-monospace, SFMono-Regular, Menlo, monospace');
           g.appendChild(t);
         });
@@ -426,23 +415,23 @@ function renderNodes() {
       // Icon shape: draw the genuine PlantUML figure filling the measured box.
       PumlShape.drawShape(g, n.shape, m.w, m.h, style, { strokeWidth: sw });
       // badge
-      const badge = textEl(12, 17, String(n.shape || '').toUpperCase(), 8.5, '#7b8ba1', 'start', 700);
+      const badge = textEl(12, 18, String(n.shape || '').toUpperCase(), 9.5, '#6b7280', 'start', 700);
       badge.setAttribute('letter-spacing', '0.6');
       g.appendChild(badge);
       // center-aligned content inside the figure
-      let y = 38;
+      let y = 40;
       m.lines.forEach(function (line, idx) {
-        g.appendChild(textEl(m.w / 2, y + idx * 18, line, 13, style.text, 'middle', 600));
+        g.appendChild(textEl(m.w / 2, y + idx * 20, line, 15, style.text, 'middle', 600));
       });
-      y += m.lines.length * 18;
+      y += m.lines.length * 20;
       if (n.stereotype) {
-        g.appendChild(textEl(m.w / 2, y + 10, '«' + n.stereotype + '»', 10, '#5c6f8a', 'middle', 400));
-        y += 16;
+        g.appendChild(textEl(m.w / 2, y + 11, '«' + n.stereotype + '»', 11.5, '#4f545c', 'middle', 400));
+        y += 18;
       }
       if (m.body.length) {
         y += 4;
         m.body.forEach(function (b, idx) {
-          const t = textEl(12, y + idx * 14, String(b).trim(), 10.5, '#5c6f8a', 'start', 400);
+          const t = textEl(12, y + idx * 16, String(b).trim(), 12, '#4f545c', 'start', 400);
           t.setAttribute('font-family', 'ui-monospace, SFMono-Regular, Menlo, monospace');
           g.appendChild(t);
         });
@@ -453,22 +442,22 @@ function renderNodes() {
         x: 0, y: 0, width: m.w, height: m.h, rx: 10, ry: 10,
         fill: style.fill, stroke: style.stroke, 'stroke-width': sw
       }));
-      const badge = textEl(12, 17, String(n.shape || 'class').toUpperCase(), 8.5, '#7b8ba1', 'start', 700);
+      const badge = textEl(12, 18, String(n.shape || 'class').toUpperCase(), 9.5, '#6b7280', 'start', 700);
       badge.setAttribute('letter-spacing', '0.6');
       g.appendChild(badge);
-      let y = 38;
+      let y = 40;
       m.lines.forEach(function (line, idx) {
-        g.appendChild(textEl(m.w / 2, y + idx * 18, line, 13, style.text, 'middle', 600));
+        g.appendChild(textEl(m.w / 2, y + idx * 20, line, 15, style.text, 'middle', 600));
       });
-      y += m.lines.length * 18;
+      y += m.lines.length * 20;
       if (n.stereotype) {
-        g.appendChild(textEl(m.w / 2, y + 10, '«' + n.stereotype + '»', 10, '#5c6f8a', 'middle', 400));
-        y += 16;
+        g.appendChild(textEl(m.w / 2, y + 11, '«' + n.stereotype + '»', 11.5, '#4f545c', 'middle', 400));
+        y += 18;
       }
       if (m.body.length) {
         y += 4;
         m.body.forEach(function (b, idx) {
-          const t = textEl(12, y + idx * 14, String(b).trim(), 10.5, '#5c6f8a', 'start', 400);
+          const t = textEl(12, y + idx * 16, String(b).trim(), 12, '#4f545c', 'start', 400);
           t.setAttribute('font-family', 'ui-monospace, SFMono-Regular, Menlo, monospace');
           g.appendChild(t);
         });
@@ -591,10 +580,10 @@ function renderEdges() {
     hit.style.cursor = 'pointer';
     els.layerEdges.appendChild(hit);
     if (e.label) {
-      const t = textEl(labelX, labelY, e.label, 11, selected ? '#b45309' : '#4a5d78', 'middle', 500);
+      const t = textEl(labelX, labelY, e.label, 13, selected ? '#b45309' : '#3c4658', 'middle', 500);
       t.setAttribute('paint-order', 'stroke');
       t.setAttribute('stroke', '#ffffff');
-      t.setAttribute('stroke-width', '3');
+      t.setAttribute('stroke-width', '4');
       els.layerEdges.appendChild(t);
     }
     if (selected) {
@@ -661,12 +650,12 @@ function seqBox(p) {
   const geom = window.PumlShape && PumlShape.geom[p.shape];
   const lines = wrapLabel(p.label || p.id, 20);
   let labelW = 0;
-  lines.forEach(function (l) { labelW = Math.max(labelW, textWidth(l, 10.5)); });
+  lines.forEach(function (l) { labelW = Math.max(labelW, textWidth(l, 12)); });
   let shW;
   let shH;
   if (geom) { shW = geom.w; shH = geom.h; }
   else { shW = 52; shH = 30; }
-  const labelH = lines.length * 14 + 6;
+  const labelH = lines.length * 16 + 8;
   const w = Math.max(shW + 20, labelW + 26);
   const h = shH + labelH + 8;
   return { w: w, h: h, lines: lines, geom: geom, shW: shW, shH: shH, labelH: labelH };
@@ -684,14 +673,15 @@ function renderSeqHeader(g, p, box, style, sw) {
     // draw the genuine PlantUML figure (natural aspect) at the top, label below
     const fitW = box.w - 10;
     const unit = Math.min(fitW / box.geom.w, box.shH / box.geom.h);
-    const fw = box.geom.w * unit;
+    const wMul = box.geom.wMul || 1;       // actor ×1.30, person ×0.75
+    const fw = box.geom.w * unit * wMul;
     const fh = box.geom.h * unit;
     const shapeG = svgEl('g', { transform: 'translate(' + (box.w - fw) / 2 + ',' + 4 + ')' });
     PumlShape.drawShape(shapeG, p.shape, fw, fh, style, { strokeWidth: sw });
     g.appendChild(shapeG);
-    let y = fh + 15;
+    let y = fh + 17;
     box.lines.forEach(function (line, idx) {
-      g.appendChild(textEl(box.w / 2, y + idx * 14, line, 10.5, style.text, 'middle', 600));
+      g.appendChild(textEl(box.w / 2, y + idx * 16, line, 12, style.text, 'middle', 600));
     });
   } else {
     // default 'participant': rounded rectangle with the label centred inside
@@ -700,9 +690,9 @@ function renderSeqHeader(g, p, box, style, sw) {
       fill: style.fill, stroke: style.stroke, 'stroke-width': sw
     }));
     const cy = box.h / 2 + 4;
-    const start = cy - ((box.lines.length - 1) * 14) / 2;
+    const start = cy - ((box.lines.length - 1) * 16) / 2;
     box.lines.forEach(function (line, idx) {
-      g.appendChild(textEl(box.w / 2, start + idx * 14, line, 10.5, style.text, 'middle', 600));
+      g.appendChild(textEl(box.w / 2, start + idx * 16, line, 12, style.text, 'middle', 600));
     });
   }
 }
@@ -748,8 +738,10 @@ function renderSequence() {
       ev._y = cursor;
     } else if (ev.type === 'activate') {
       ev._y = cursor;
-      const seg = { target: ev.target, startY: cursor, endY: null };
-      (open[ev.target] = open[ev.target] || []).push(seg);
+      open[ev.target] = open[ev.target] || [];
+      const depth = open[ev.target].length;
+      const seg = { target: ev.target, startY: cursor, endY: null, depth: depth };
+      open[ev.target].push(seg);
       bars.push(seg);
     } else if (ev.type === 'deactivate') {
       ev._y = cursor;
@@ -767,7 +759,7 @@ function renderSequence() {
 
   // title
   if (title) {
-    els.layerNodes.appendChild(textEl(contentLeft + contentW / 2, top + 16, title, 15, '#334155', 'middle', 700));
+    els.layerNodes.appendChild(textEl(contentLeft + contentW / 2, top + 16, title, 17, '#334155', 'middle', 700));
   }
 
   // participant headers
@@ -775,7 +767,7 @@ function renderSequence() {
     const box = p._box;
     const style = styleFor(p.shape, p.color);
     const sel = isSelected('participant', p.id);
-    const sw = sel ? 2.5 : 1.5;
+    const sw = sel ? 1.6 : 0.75;
     const cls = 'node' + (sel ? ' selected' : '') + (state.seqFrom === p.id ? ' connect-source' : '');
     const g = svgEl('g', {
       'class': cls, 'data-id': p.id, 'data-kind': 'participant',
@@ -805,18 +797,20 @@ function renderSequence() {
     els.layerEdges.appendChild(hit);
   });
 
-  // activation bars
+  // activation bars: only real activate/deactivate pairs, nested activations are
+  // shifted to the right, and the fill matches the unified node background.
   bars.forEach(function (b) {
     const p = seqParticipant(b.target);
     if (!p) return;
     const style = styleFor(p.shape, p.color);
     const topY = b.startY;
-    const botY = b.endY;
-    const w = 6;
+    const botY = b.endY == null ? bottom : b.endY;
+    if (!(botY > topY)) return;
+    const w = 8;
+    const offset = (b.depth || 0) * 5;
     els.layerEdges.appendChild(svgEl('rect', {
-      x: p._cx - w / 2, y: topY, width: w, height: Math.max(4, botY - topY),
-      fill: style.stroke === '#c8a24a' ? '#f0d78c' : style.stroke,
-      stroke: style.stroke, 'stroke-width': 1
+      x: p._cx - w / 2 + offset, y: topY, width: w, height: botY - topY,
+      fill: style.fill, stroke: style.stroke, 'stroke-width': 1
     }));
   });
 
@@ -857,12 +851,12 @@ function renderSequence() {
       hit.style.cursor = 'pointer';
       els.layerEdges.appendChild(hit);
       if (ev.label) {
-        const t = textEl((x1 + x2) / 2, y - 6, ev.label, 11, selected ? '#b45309' : '#4a5d78', 'middle', 500);
+        const t = textEl((x1 + x2) / 2, y - 7, ev.label, 13, selected ? '#b45309' : '#3c4658', 'middle', 500);
         t.setAttribute('class', 'seqmsg-label');
         t.setAttribute('data-id', ev.id);
         t.setAttribute('paint-order', 'stroke');
         t.setAttribute('stroke', '#ffffff');
-        t.setAttribute('stroke-width', '3');
+        t.setAttribute('stroke-width', '4');
         els.layerEdges.appendChild(t);
       }
       if (selected) {
@@ -890,7 +884,7 @@ function renderSequence() {
       const g = svgEl('g', { transform: 'translate(' + p._cx + ',' + y + ')' });
       g.appendChild(svgEl('circle', { cx: 0, cy: 0, r: 5, fill: '#ffffff', stroke: '#94a3b8', 'stroke-width': 1.4 }));
       els.layerEdges.appendChild(g);
-      els.layerEdges.appendChild(textEl(p._cx + 10, y - 3, 'create', 9.5, '#94a3b8', 'start', 500));
+      els.layerEdges.appendChild(textEl(p._cx + 10, y - 3, 'create', 10.5, '#94a3b8', 'start', 500));
     } else if (ev.type === 'destroy') {
       const p = seqParticipant(ev.target);
       if (!p) return;
@@ -898,7 +892,7 @@ function renderSequence() {
       const g = svgEl('g', { transform: 'translate(' + p._cx + ',' + y + ')' });
       g.appendChild(svgEl('path', { d: 'M -5 -5 L 5 5 M 5 -5 L -5 5', stroke: '#d34848', 'stroke-width': 2.2, 'stroke-linecap': 'round', fill: 'none' }));
       els.layerEdges.appendChild(g);
-      els.layerEdges.appendChild(textEl(p._cx + 10, y - 3, 'destroy', 9.5, '#97a4b8', 'start', 500));
+      els.layerEdges.appendChild(textEl(p._cx + 10, y - 3, 'destroy', 10.5, '#97a4b8', 'start', 500));
     }
   });
 
@@ -910,6 +904,7 @@ function renderSequence() {
     top: top - 20,
     right: Math.max(contentRight + 20, xCursor),
     bottom: bottom + 30,
+    headerTop: headerTop,
     headerBottom: headerBottom,
     parts: parts,
     events: events
@@ -1083,7 +1078,16 @@ function restoreSnapshot(str) {
   applyModeUI();
 }
 
+function markDirty() {
+  state.dirty = true;
+}
+
+function markClean() {
+  state.dirty = false;
+}
+
 function pushUndo() {
+  state.dirty = true;
   state.undo.push(snapshot());
   if (state.undo.length > 150) state.undo.shift();
   state.redo.length = 0;
@@ -1163,7 +1167,7 @@ function updateInspector() {
       els.inAlias.value = p.id || '';
       setShapeOptions('participant');
       els.inShape.value = p.shape || 'participant';
-      els.inColor.value = normalizeColor(p.color) || '#ffffff';
+      els.inColor.value = normalizeColor(p.color) || NODE_FILL;
       return;
     }
     if (sel.type === 'seqmsg') {
@@ -1198,7 +1202,7 @@ function updateInspector() {
     els.inAlias.value = n.id || '';
     els.inShape.value = n.shape || 'class';
     els.inStereo.value = n.stereotype || '';
-    els.inColor.value = normalizeColor(n.color) || '#ffffff';
+    els.inColor.value = normalizeColor(n.color) || NODE_FILL;
     return;
   }
   if (sel.type === 'edge') {
@@ -1290,6 +1294,18 @@ function normalizeColor(value) {
   return /^#[0-9a-fA-F]{6}$/.test(v) ? v : '';
 }
 
+function makeListDel(type, id) {
+  const del = document.createElement('span');
+  del.className = 'del';
+  del.textContent = '✕';
+  del.title = 'Удалить';
+  del.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    deleteListEntity(type, id);
+  });
+  return del;
+}
+
 function updateNodeList() {
   els.nodeList.innerHTML = '';
   if (isSeq()) {
@@ -1311,7 +1327,9 @@ function updateNodeList() {
       li.appendChild(dot);
       li.appendChild(name);
       li.appendChild(type);
+      li.appendChild(makeListDel('participant', p.id));
       li.addEventListener('click', function () { select('participant', p.id); });
+      li.addEventListener('dblclick', function () { startListRename(li, 'participant', p.id); });
       li.addEventListener('mouseenter', function () { setListHover('participant', p.id); });
       li.addEventListener('mouseleave', function () { setListHover(null, null); });
       els.nodeList.appendChild(li);
@@ -1334,7 +1352,9 @@ function updateNodeList() {
       li.appendChild(dot);
       li.appendChild(name);
       li.appendChild(type);
+      li.appendChild(makeListDel('seqmsg', e.id));
       li.addEventListener('click', function () { select('seqmsg', e.id); });
+      li.addEventListener('dblclick', function () { startListRename(li, 'seqmsg', e.id); });
       li.addEventListener('mouseenter', function () { setListHover('seqmsg', e.id); });
       li.addEventListener('mouseleave', function () { setListHover(null, null); });
       els.nodeList.appendChild(li);
@@ -1357,9 +1377,11 @@ function updateNodeList() {
     li.appendChild(dot);
     li.appendChild(name);
     li.appendChild(type);
+    li.appendChild(makeListDel('node', n.id));
     li.addEventListener('click', function () {
       select('node', n.id);
     });
+    li.addEventListener('dblclick', function () { startListRename(li, 'node', n.id); });
     li.addEventListener('mouseenter', function () { setListHover('node', n.id); });
     li.addEventListener('mouseleave', function () { setListHover(null, null); });
     els.nodeList.appendChild(li);
@@ -1381,7 +1403,9 @@ function updateNodeList() {
     li.appendChild(dot);
     li.appendChild(name);
     li.appendChild(type);
+    li.appendChild(makeListDel('edge', ed.id));
     li.addEventListener('click', function () { select('edge', ed.id); });
+    li.addEventListener('dblclick', function () { startListRename(li, 'edge', ed.id); });
     li.addEventListener('mouseenter', function () { setListHover('edge', ed.id); });
     li.addEventListener('mouseleave', function () { setListHover(null, null); });
     els.nodeList.appendChild(li);
